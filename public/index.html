@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Музыкальный агрегатор API</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>Треки из MusicBrainz</h1>
+    <p class="hint">
+      Метаданные — MusicBrainz · Обложки — Cover Art Archive / Deezer ·
+      Тексты — LRCLIB · Аудио — YouTube Music
+    </p>
+  </header>
+
+  <main>
+    <div id="status" class="status">Загружаю треки…</div>
+    <h2 class="section-title">Топ-20 сейчас · Deezer Chart</h2>
+    <div id="chart-grid" class="grid"></div>
+    <h2 class="section-title">Из MusicBrainz</h2>
+    <div id="grid" class="grid"></div>
+  </main>
+
+  <!-- Нижняя панель: плеер + текст выбранного трека -->
+  <aside id="panel" class="panel hidden">
+    <div class="panel-player">
+      <img id="panel-cover" class="panel-cover" alt="Обложка" />
+      <div class="panel-info">
+        <div id="panel-title" class="panel-title"></div>
+        <div id="panel-artist" class="panel-artist"></div>
+        <div id="panel-state" class="panel-state"></div>
+      </div>
+      <button id="play-btn" class="play-btn" disabled>▶</button>
+    </div>
+    <div id="lyrics" class="lyrics"></div>
+  </aside>
+
+  <audio id="audio"></audio>
+  <script src="app.js"></script>
+</body>
+</html>
