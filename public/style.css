@@ -33,6 +33,56 @@ header {
   color: #c6cbe0;
 }
 
+/* --- Поиск --- */
+
+.search-wrap {
+  position: relative;
+  margin-top: 14px;
+  max-width: 480px;
+}
+
+#search-input {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid #2a3048;
+  background: #1b1f2e;
+  color: #e8eaf2;
+  font-size: 15px;
+  outline: none;
+}
+
+#search-input:focus {
+  border-color: #4f7cff;
+}
+
+.suggest {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  background: #1b1f2e;
+  border: 1px solid #2a3048;
+  border-radius: 10px;
+  overflow: hidden;
+  z-index: 10;
+}
+
+.suggest-item {
+  padding: 9px 14px;
+  font-size: 14px;
+  color: #c6cbe0;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.suggest-item:hover {
+  background: #232941;
+  color: #ffffff;
+}
+
 .hidden {
   display: none !important;
 }
@@ -120,6 +170,110 @@ header {
   font-size: 14px;
 }
 
+.card-artist-name:hover {
+  color: #7ec3e2;
+  text-decoration: underline;
+}
+
+/* --- Листинг треков --- */
+
+.track-list {
+  padding: 12px 32px;
+}
+
+.track-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.track-row:hover {
+  background: #1b1f2e;
+}
+
+.track-num {
+  width: 34px;
+  text-align: right;
+  color: #6a7089;
+  flex-shrink: 0;
+}
+
+.track-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.track-album {
+  width: 260px;
+  flex-shrink: 0;
+  color: #8a90a6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.track-dur {
+  color: #6a7089;
+  flex-shrink: 0;
+}
+
+/* --- Шапка альбома --- */
+
+.album-header {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 20px 32px 0;
+}
+
+.album-header-cover {
+  width: 96px;
+  height: 96px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: #0d0f16;
+}
+
+/* --- Страница исполнителя --- */
+
+.back-btn {
+  margin: 24px 32px 0;
+  padding: 8px 16px;
+  border-radius: 10px;
+  border: 1px solid #2a3048;
+  background: #1b1f2e;
+  color: #c6cbe0;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.back-btn:hover {
+  border-color: #4f7cff;
+  color: #ffffff;
+}
+
+.artist-header {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 20px 32px 0;
+}
+
+.artist-header-photo {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #0d0f16;
+}
+
 .artist-photo {
   width: 22px;
   height: 22px;
@@ -200,6 +354,36 @@ header {
 .play-btn:disabled {
   background: #3a4058;
   cursor: default;
+}
+
+.sync-ctrl {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #8a90a6;
+}
+
+.sync-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid #2a3048;
+  background: #1b1f2e;
+  color: #c6cbe0;
+  font-size: 15px;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.sync-btn:hover {
+  border-color: #4f7cff;
+  color: #ffffff;
+}
+
+.sync-value {
+  font-size: 12px;
+  min-width: 36px;
+  text-align: center;
 }
 
 .lyrics {

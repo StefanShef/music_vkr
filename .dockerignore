@@ -1,0 +1,9 @@
+node_modules
+.tools
+.venv
+media
+.git
+*.log
+Dockerfile
+docker-compose.yml
+.dockerignore
