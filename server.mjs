@@ -20,21 +20,27 @@
  */
 
 import express from "express";
+import cookieParser from "cookie-parser";
 
 import { searchRecordings, releaseGroupTracklist } from "./lib/musicbrainz.mjs";
 import { findArtistDeezer, artistAlbumsDeezer, artistTopTracksDeezer, albumTracklistDeezer, searchTracksDeezer } from "./lib/deezer.mjs";
 import { resolveCover, resolveAlbumCover, fetchArtistPhoto } from "./lib/covers.mjs";
 import { fetchTopTracks } from "./lib/chart.mjs";
 import { getLyrics } from "./lib/lyrics.mjs";
-import { downloadByQuery, MEDIA_DIR, sanitizeFilename } from "./lib/downloader.mjs";
+import { downloadByQuery, downloadClipByQuery, streamByQuery, resolveByQuery, MEDIA_DIR, sanitizeFilename } from "./lib/downloader.mjs";
 import { isDbEnabled, initSchema, saveTracks, getTracksBySource, setAudioPath } from "./lib/db.mjs";
+import * as db from "./lib/db.mjs";
+import * as auth from "./lib/auth.mjs";
+import * as canon from "./lib/canon.mjs";
 
 const PORT = Number(process.env.PORT) || 3000;
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1 час
 
 const app = express();
 app.use(express.json());
-app.use(express.static("public"));
+app.use(cookieParser());
+// Фронтенд собирается Vite из frontend/ в public/dist (см. Dockerfile).
+app.use(express.static("public/dist"));
 app.use("/media", express.static(MEDIA_DIR));
 
 // --- Кэш чарта Deezer (100 позиций): /api/chart отдаёт топ-20,
@@ -54,6 +60,14 @@ async function persist(tracks, source) {
   if (!isDbEnabled()) return;
   try {
     await saveTracks(tracks, source);
+    // Каталог canonical растёт органически: чарт сидит в canonical_tracks
+    // (без постановки в очередь обогащения — обогащаются только треки
+    // с взаимодействиями).
+    for (const t of tracks) {
+      canon.canonizeTrack(t).catch((err) =>
+        console.error("canonizeTrack(chart):", err.message),
+      );
+    }
   } catch (err) {
     console.error(`БД: не удалось сохранить ${source}:`, err.message);
   }
@@ -240,8 +254,66 @@ app.get("/api/lyrics", async (req, res) => {
   }
 });
 
-app.post("/api/download", async (req, res) => {
-  const { title, artist } = req.body ?? {};
+// Потоковое воспроизведение: ffmpeg читает прямую googlevideo-ссылку
+// (кэшируется), транскодирует в MP3 на лету; файл не сохраняется.
+// streamByQuery возвращает «заряженный» поток (первый байт уже получен).
+app.get("/api/stream", async (req, res) => {
+  const { title, artist } = req.query;
+  if (!title) {
+    return res.status(400).json({ error: "Нужен параметр title" });
+  }
+  try {
+    const query = [title, artist].filter(Boolean).join(" - ");
+    const result = await streamByQuery(query, title);
+    if (!result) {
+      return res.status(404).json({ error: "Трек не найден" });
+    }
+    res.setHeader("Content-Type", "audio/mpeg");
+    res.setHeader("Cache-Control", "no-store");
+    result.stream.pipe(res);
+    res.on("close", () => result.kill());
+  } catch (err) {
+    console.error("/api/stream:", err.message);
+    if (!res.headersSent) {
+      res.status(502).json({ error: "Не удалось открыть аудиопоток" });
+    }
+  }
+});
+
+// Префетч: прогревает серверный кэш (поиск трека + прямой URL),
+// чтобы к моменту клика по карточке стрим открывался мгновенно.
+app.get("/api/stream/resolve", async (req, res) => {
+  const { title, artist } = req.query;
+  if (!title) {
+    return res.status(400).json({ error: "Нужен параметр title" });
+  }
+  try {
+    const query = [title, artist].filter(Boolean).join(" - ");
+    const info = await resolveByQuery(query, title);
+    if (!info) {
+      return res.status(404).json({ error: "Трек не найден" });
+    }
+    res.json({ ok: true, videoId: info.track.videoId });
+  } catch (err) {
+    console.error("/api/stream/resolve:", err.message);
+    res.status(502).json({ error: "Не удалось открыть аудиопоток" });
+  }
+});
+
+// Плейлист, куда попадают скачанные треки (создаётся при первом скачивании).
+const DOWNLOADED_PLAYLIST = "Скачанное";
+
+async function addToDownloadedPlaylist(userId, track) {
+  const playlists = await db.getPlaylists(userId);
+  let pl = playlists.find((p) => p.name === DOWNLOADED_PLAYLIST);
+  if (!pl) {
+    pl = await db.createPlaylist(userId, DOWNLOADED_PLAYLIST);
+  }
+  await db.addPlaylistTrack(userId, pl.id, trackId(track), track);
+}
+
+app.post("/api/download", auth.requireUser, async (req, res) => {
+  const { title, artist, track } = req.body ?? {};
   if (!title) {
     return res.status(400).json({ error: "Нужен параметр title" });
   }
@@ -256,6 +328,13 @@ app.post("/api/download", async (req, res) => {
       await setAudioPath(result.track.name, result.track.artist.name, result.mp3Path).catch((err) =>
         console.error("БД: не удалось записать audio_path:", err.message),
       );
+      // Полные метаданные — из карточки на клиенте, иначе из ответа yt-dlp.
+      const plTrack = track?.title
+        ? track
+        : { title: result.track.name, artist: result.track.artist.name };
+      await addToDownloadedPlaylist(req.user.id, plTrack).catch((err) =>
+        console.error("БД: не удалось добавить в «Скачанное»:", err.message),
+      );
     }
     const filename = `${sanitizeFilename(result.track.name)}.mp3`;
     res.json({ audioUrl: `/media/${encodeURIComponent(filename)}` });
@@ -263,6 +342,378 @@ app.post("/api/download", async (req, res) => {
     console.error("/api/download:", err.message);
     res.status(502).json({ error: "Не удалось скачать трек" });
   }
+});
+
+// --- Аккаунты: регистрация, вход, сессия в httpOnly-куке ---
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function setSessionCookie(res, token, maxAgeMs) {
+  res.cookie(auth.SESSION_COOKIE, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    maxAge: maxAgeMs,
+  });
+}
+
+app.post("/api/auth/register", async (req, res) => {
+  if (!auth.isAuthEnabled()) {
+    return res.status(503).json({ error: "Аккаунты недоступны: не настроена база данных" });
+  }
+  const { email, password, name } = req.body ?? {};
+  if (!email || !EMAIL_RE.test(email)) {
+    return res.status(400).json({ error: "Укажите корректный email" });
+  }
+  if (!password || password.length < 6) {
+    return res.status(400).json({ error: "Пароль должен быть не короче 6 символов" });
+  }
+  if (!name || !name.trim()) {
+    return res.status(400).json({ error: "Укажите имя" });
+  }
+  try {
+    const passwordHash = await auth.hashPassword(password);
+    const user = await db.createUser({ email, passwordHash, displayName: name.trim() });
+    const { token, maxAgeMs } = await auth.startSession(user.id);
+    setSessionCookie(res, token, maxAgeMs);
+    res.status(201).json({ user });
+  } catch (err) {
+    if (err.code === "23505") {
+      return res.status(409).json({ error: "Пользователь с таким email уже существует" });
+    }
+    console.error("/api/auth/register:", err.message);
+    res.status(500).json({ error: "Не удалось зарегистрироваться" });
+  }
+});
+
+app.post("/api/auth/login", async (req, res) => {
+  if (!auth.isAuthEnabled()) {
+    return res.status(503).json({ error: "Аккаунты недоступны: не настроена база данных" });
+  }
+  const { email, password } = req.body ?? {};
+  if (!email || !password) {
+    return res.status(400).json({ error: "Укажите email и пароль" });
+  }
+  const user = await db.findUserByEmail(email);
+  if (!user || !(await auth.verifyPassword(password, user.password_hash))) {
+    return res.status(401).json({ error: "Неверный email или пароль" });
+  }
+  const { token, maxAgeMs } = await auth.startSession(user.id);
+  setSessionCookie(res, token, maxAgeMs);
+  res.json({ user: { id: user.id, email: user.email, name: user.name } });
+});
+
+app.post("/api/auth/logout", async (req, res) => {
+  await auth.endSession(req).catch(() => {});
+  res.clearCookie(auth.SESSION_COOKIE);
+  res.json({ ok: true });
+});
+
+app.get("/api/auth/me", async (req, res) => {
+  if (!auth.isAuthEnabled()) return res.json({ user: null });
+  const user = await auth.getRequestUser(req);
+  res.json({ user: user ? { id: user.id, email: user.email, name: user.name } : null });
+});
+
+// --- Лайки и плейлисты (только для авторизованных) ---
+
+// Стабильный идентификатор трека: Deezer ID, иначе ключ «title|artist».
+function trackId(track) {
+  return track?.deezerId != null ? String(track.deezerId) : `${track.title}|${track.artist}`;
+}
+
+app.get("/api/likes", auth.requireUser, async (req, res) => {
+  res.json(await db.getLikes(req.user.id));
+});
+
+app.post("/api/likes", auth.requireUser, async (req, res) => {
+  const { track } = req.body ?? {};
+  if (!track?.title || !track?.artist) {
+    return res.status(400).json({ error: "Нужен объект track" });
+  }
+  await db.addLike(req.user.id, trackId(track), track);
+  // recsys: лайк — самый сильный сигнал (вес ×3), трек идёт на обогащение.
+  canon
+    .canonizeTrack(track)
+    .then(async (cid) => {
+      await db.upsertInteraction(req.user.id, cid, 3.0);
+      await db.enqueueEnrichment(cid);
+    })
+    .catch((err) => console.error("recsys(like):", err.message));
+  res.status(201).json({ ok: true });
+});
+
+app.delete("/api/likes/:trackId", auth.requireUser, async (req, res) => {
+  await db.removeLike(req.user.id, req.params.trackId);
+  res.json({ ok: true });
+});
+
+app.get("/api/playlists", auth.requireUser, async (req, res) => {
+  res.json(await db.getPlaylists(req.user.id));
+});
+
+app.post("/api/playlists", auth.requireUser, async (req, res) => {
+  const name = (req.body?.name ?? "").trim();
+  if (!name) {
+    return res.status(400).json({ error: "Укажите название плейлиста" });
+  }
+  res.status(201).json(await db.createPlaylist(req.user.id, name));
+});
+
+app.delete("/api/playlists/:id", auth.requireUser, async (req, res) => {
+  const ok = await db.deletePlaylist(req.user.id, Number(req.params.id));
+  if (!ok) return res.status(404).json({ error: "Плейлист не найден" });
+  res.json({ ok: true });
+});
+
+app.get("/api/playlists/:id", auth.requireUser, async (req, res) => {
+  const id = Number(req.params.id);
+  // Свой плейлист — всегда; чужой — только открытый и владелец в друзьях.
+  const data =
+    (await db.getPlaylistTracks(req.user.id, id)) ??
+    (await db.getSharedPlaylistTracks(req.user.id, id));
+  if (!data) return res.status(404).json({ error: "Плейлист не найден" });
+  res.json(data);
+});
+
+app.post("/api/playlists/:id/tracks", auth.requireUser, async (req, res) => {
+  const { track } = req.body ?? {};
+  if (!track?.title || !track?.artist) {
+    return res.status(400).json({ error: "Нужен объект track" });
+  }
+  const ok = await db.addPlaylistTrack(req.user.id, Number(req.params.id), trackId(track), track);
+  if (!ok) return res.status(404).json({ error: "Плейлист не найден" });
+  res.status(201).json({ ok: true });
+});
+
+app.delete("/api/playlists/:id/tracks/:trackId", auth.requireUser, async (req, res) => {
+  const ok = await db.removePlaylistTrack(req.user.id, Number(req.params.id), req.params.trackId);
+  if (!ok) return res.status(404).json({ error: "Трек не найден в плейлисте" });
+  res.json({ ok: true });
+});
+
+// --- Социальный модуль: профиль, статистика, друзья ---
+
+// Своя страница профиля: код дружбы, статистика, открытые плейлисты, друзья.
+app.get("/api/profile", auth.requireUser, async (req, res) => {
+  const profile = await db.getOwnProfile(req.user.id);
+  if (!profile) return res.status(404).json({ error: "Пользователь не найден" });
+  res.json(profile);
+});
+
+// Учёт прослушивания: фронт шлёт накопленные секунды воспроизведения.
+app.post("/api/listen", auth.requireUser, async (req, res) => {
+  const { track, seconds } = req.body ?? {};
+  const sec = Math.round(Number(seconds));
+  if (!track?.title || !track?.artist || !Number.isFinite(sec) || sec < 1 || sec > 600) {
+    return res.status(400).json({ error: "Нужны track и seconds (1..600)" });
+  }
+  await db.recordListen(req.user.id, trackId(track), track, sec);
+  // recsys: вес = доля прослушанного; skip (<15% длительности) — вес 0.
+  const durationSec = track.durationMs ? track.durationMs / 1000 : null;
+  const weight = durationSec
+    ? (sec < durationSec * 0.15 ? 0 : Math.min(sec / durationSec, 1))
+    : 0.5;
+  canon
+    .canonizeTrack(track)
+    .then(async (cid) => {
+      await db.upsertInteraction(req.user.id, cid, weight);
+      if (weight > 0) await db.enqueueEnrichment(cid);
+    })
+    .catch((err) => console.error("recsys(listen):", err.message));
+  res.status(202).json({ ok: true });
+});
+
+// Готовые рекомендации (офлайн-джоба пишет в таблицу recommendations).
+app.get("/api/recommendations", auth.requireUser, async (req, res) => {
+  res.json(await db.getRecommendations(req.user.id));
+});
+
+// «Встряхнуть рекомендации»: онлайн-пересчёт с новой выборкой.
+app.post("/api/recommendations/shake", auth.requireUser, async (req, res) => {
+  const fresh = await db.shakeRecommendations(req.user.id);
+  if (!fresh) {
+    return res.status(404).json({
+      error: "Пока нечего встряхивать — лайкните несколько треков",
+    });
+  }
+  res.json(await db.getRecommendations(req.user.id));
+});
+
+// --- Режим «Волна»: бесконечная персональная лента (recsys_spec.md §5.8) ---
+
+app.get("/api/wave/next", auth.requireUser, async (req, res) => {
+  const track = await db.getWaveNext(req.user.id);
+  if (!track) {
+    return res.status(404).json({
+      error: "Волна пока пуста — лайкните несколько треков и обучите модель (train.py all)",
+    });
+  }
+  res.json(track);
+});
+
+// Сброс сеансового состояния волны (вызывается при открытии «Моей волны»).
+app.post("/api/wave/session", auth.requireUser, async (req, res) => {
+  db.resetWaveSession(req.user.id);
+  res.json({ ok: true });
+});
+
+app.post("/api/wave/event", auth.requireUser, async (req, res) => {
+  const { canonicalId, action } = req.body ?? {};
+  const allowed = ["play", "like", "skip", "session_like", "session_neutral", "session_dislike"];
+  if (!canonicalId || !allowed.includes(action)) {
+    return res.status(400).json({
+      error: `Нужны canonicalId и action (${allowed.join("|")})`,
+    });
+  }
+  await db.addWaveEvent(req.user.id, canonicalId, action);
+  res.json({ ok: true });
+});
+
+app.get("/api/friends", auth.requireUser, async (req, res) => {
+  res.json(await db.getFriends(req.user.id));
+});
+
+// Отправка заявки в друзья по коду. Если встречная заявка уже есть —
+// она принимается автоматически, и дружба сразу взаимная.
+app.post("/api/friends", auth.requireUser, async (req, res) => {
+  const code = (req.body?.code ?? "").trim();
+  if (!/^[0-9a-fA-F]{8}$/.test(code)) {
+    return res.status(400).json({ error: "Код — 8 hex-символов, например a1b2c3d4" });
+  }
+  const result = await db.sendFriendRequest(req.user.id, code);
+  switch (result.status) {
+    case "not_found":
+      return res.status(404).json({ error: "Пользователь с таким кодом не найден" });
+    case "self":
+      return res.status(400).json({ error: "Нельзя добавить в друзья самого себя" });
+    case "already":
+      return res.status(409).json({ error: "Этот пользователь уже у вас в друзьях" });
+    case "sent_already":
+      return res.status(409).json({ error: "Заявка этому пользователю уже отправлена" });
+    case "accepted":
+      return res.status(201).json({ status: "accepted", friend: result.friend });
+    default:
+      return res.status(201).json({ status: "sent", friend: result.friend });
+  }
+});
+
+// Заявки в друзья: входящие и исходящие.
+app.get("/api/friend-requests", auth.requireUser, async (req, res) => {
+  res.json(await db.getFriendRequests(req.user.id));
+});
+
+app.post("/api/friend-requests/:id/accept", auth.requireUser, async (req, res) => {
+  const friend = await db.acceptFriendRequest(req.user.id, Number(req.params.id));
+  if (!friend) return res.status(404).json({ error: "Заявка не найдена" });
+  res.json({ friend });
+});
+
+app.post("/api/friend-requests/:id/reject", auth.requireUser, async (req, res) => {
+  const ok = await db.rejectFriendRequest(req.user.id, Number(req.params.id));
+  if (!ok) return res.status(404).json({ error: "Заявка не найдена" });
+  res.json({ ok: true });
+});
+
+app.delete("/api/friends/:friendId", auth.requireUser, async (req, res) => {
+  const ok = await db.removeFriend(req.user.id, Number(req.params.friendId));
+  if (!ok) return res.status(404).json({ error: "Друг не найден" });
+  res.json({ ok: true });
+});
+
+// Профиль друга: статистика и открытые плейлисты (только если он у вас в друзьях).
+app.get("/api/friends/:friendId", auth.requireUser, async (req, res) => {
+  const profile = await db.getFriendProfile(req.user.id, Number(req.params.friendId));
+  if (!profile) return res.status(403).json({ error: "Этот пользователь не у вас в друзьях" });
+  res.json(profile);
+});
+
+// «Поделиться плейлистом»: публичные плейлисты видны друзьям в профиле.
+app.patch("/api/playlists/:id", auth.requireUser, async (req, res) => {
+  const isPublic = Boolean(req.body?.isPublic);
+  const ok = await db.setPlaylistPublic(req.user.id, Number(req.params.id), isPublic);
+  if (!ok) return res.status(404).json({ error: "Плейлист не найден" });
+  res.json({ ok: true, isPublic });
+});
+
+// --- Комнаты «Угадай мелодию» ---
+
+app.post("/api/rooms", auth.requireUser, async (req, res) => {
+  const name = (req.body?.name ?? "").trim();
+  const playlistId = Number(req.body?.playlistId);
+  if (!name || !playlistId) {
+    return res.status(400).json({ error: "Нужны название и плейлист" });
+  }
+  const room = await db.createRoom(req.user.id, name, playlistId);
+  if (!room) return res.status(404).json({ error: "Плейлист не найден" });
+  res.status(201).json(room);
+});
+
+app.get("/api/rooms", auth.requireUser, async (req, res) => {
+  const [mine, friends] = await Promise.all([
+    db.getMyRooms(req.user.id),
+    db.getFriendRooms(req.user.id),
+  ]);
+  res.json({ mine, friends });
+});
+
+app.patch("/api/rooms/:id", auth.requireUser, async (req, res) => {
+  const ok = await db.setRoomPublic(req.user.id, Number(req.params.id), Boolean(req.body?.isPublic));
+  if (!ok) return res.status(404).json({ error: "Комната не найдена" });
+  res.json({ ok: true, isPublic: Boolean(req.body?.isPublic) });
+});
+
+app.delete("/api/rooms/:id", auth.requireUser, async (req, res) => {
+  const ok = await db.deleteRoom(req.user.id, Number(req.params.id));
+  if (!ok) return res.status(404).json({ error: "Комната не найдена" });
+  res.json({ ok: true });
+});
+
+// Комната для игры: треки плейлиста + лидерборд. Доступ: владелец
+// или друг при is_public.
+app.get("/api/rooms/:id", auth.requireUser, async (req, res) => {
+  const room = await db.getRoomForPlayer(req.user.id, Number(req.params.id));
+  if (!room) return res.status(404).json({ error: "Комната не найдена или недоступна" });
+  const leaderboard = await db.getLeaderboard(room.id);
+  res.json({ ...room, leaderboard });
+});
+
+// Отрывок 20 с для игры: скачивается при первом запросе, дальше из кэша.
+app.post("/api/rooms/:id/clip", auth.requireUser, async (req, res) => {
+  const room = await db.getRoomForPlayer(req.user.id, Number(req.params.id));
+  if (!room) return res.status(404).json({ error: "Комната не найдена или недоступна" });
+  const { track } = req.body ?? {};
+  if (!track?.title || !track?.artist) {
+    return res.status(400).json({ error: "Нужен объект track" });
+  }
+  try {
+    const query = [track.title, track.artist].filter(Boolean).join(" - ");
+    const result = await downloadClipByQuery(query, track.title);
+    if (!result) return res.status(404).json({ error: "Трек не найден в YouTube Music" });
+    const rel = result.mp3Path.replace(/^media\//, "");
+    res.json({ clipUrl: `/media/${rel.split("/").map(encodeURIComponent).join("/")}` });
+  } catch (err) {
+    console.error("/api/rooms/:id/clip:", err.message);
+    res.status(502).json({ error: "Не удалось скачать отрывок" });
+  }
+});
+
+// Результат прохождения: перезаписывается только лучший.
+app.post("/api/rooms/:id/result", auth.requireUser, async (req, res) => {
+  const room = await db.getRoomForPlayer(req.user.id, Number(req.params.id));
+  if (!room) return res.status(404).json({ error: "Комната не найдена или недоступна" });
+  const guessed = Math.round(Number(req.body?.guessed));
+  const missed = Math.round(Number(req.body?.missed));
+  const durationMs = Math.round(Number(req.body?.durationMs));
+  if (
+    !Number.isFinite(guessed) || guessed < 0 ||
+    !Number.isFinite(missed) || missed < 0 ||
+    !Number.isFinite(durationMs) || durationMs < 0 ||
+    guessed + missed > room.tracks.length
+  ) {
+    return res.status(400).json({ error: "Некорректный результат" });
+  }
+  await db.saveRoomResult(req.user.id, room.id, { guessed, missed, durationMs });
+  res.json({ leaderboard: await db.getLeaderboard(room.id) });
 });
 
 // --- Старт: поднимаем схему БД (если включена), затем слушаем порт ---

@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Музыкальный агрегатор API</title>
+</head>
+<body>
+  <header>
+    <h1>Музыкальный агрегатор</h1>
+    <p class="hint">
+      Треки и исполнители — Deezer · Тексты — LRCLIB · Аудио — YouTube
+    </p>
+    <div class="search-wrap">
+      <input
+        id="search-input"
+        type="text"
+        placeholder="Поиск трека по названию…"
+        autocomplete="off"
+      />
+      <div id="suggest" class="suggest hidden"></div>
+    </div>
+    <div id="account" class="account"></div>
+  </header>
+
+  <main>
+    <div id="main-view">
+      <div id="status" class="status">Загружаю треки…</div>
+      <div id="recs-head" class="playlists-head hidden">
+        <h2 id="recs-title" class="section-title">Рекомендации для вас</h2>
+        <button id="recs-shake-btn" class="auth-btn">Встряхнуть 🎲</button>
+      </div>
+      <div id="recs-grid" class="grid"></div>
+      <h2 id="search-title" class="section-title hidden">Результаты поиска</h2>
+      <div id="search-grid" class="grid"></div>
+      <h2 class="section-title">Топ-20 сейчас · Deezer Chart</h2>
+      <div id="chart-grid" class="grid"></div>
+      <h2 class="section-title">Ещё из чарта · Deezer</h2>
+      <div id="grid" class="grid"></div>
+    </div>
+
+    <div id="artist-view" class="hidden">
+      <button id="back-btn" class="back-btn">← Назад</button>
+      <div class="artist-header">
+        <img id="artist-photo" class="artist-header-photo" alt="" />
+        <h2 id="artist-name"></h2>
+      </div>
+      <div id="artist-status" class="status">Загружаю исполнителя…</div>
+      <h2 id="artist-albums-title" class="section-title hidden">Альбомы</h2>
+      <div id="artist-albums" class="grid"></div>
+      <h2 id="artist-tracks-title" class="section-title hidden">Все треки</h2>
+      <div id="artist-tracks" class="track-list"></div>
+    </div>
+
+    <div id="album-view" class="hidden">
+      <button id="album-back-btn" class="back-btn">← К исполнителю</button>
+      <div class="album-header">
+        <img id="album-cover" class="album-header-cover" alt="" />
+        <div>
+          <h2 id="album-title"></h2>
+          <div id="album-meta" class="card-meta"></div>
+        </div>
+      </div>
+      <div id="album-status" class="status">Загружаю альбом…</div>
+      <div id="album-tracks" class="track-list"></div>
+    </div>
+
+    <div id="likes-view" class="hidden">
+      <button id="likes-back-btn" class="back-btn">← Назад</button>
+      <h2 class="section-title">Мне нравится</h2>
+      <div id="likes-status" class="status hidden"></div>
+      <div id="likes-grid" class="grid"></div>
+    </div>
+
+    <div id="playlists-view" class="hidden">
+      <button id="playlists-back-btn" class="back-btn">← Назад</button>
+      <div class="playlists-head">
+        <h2 class="section-title">Мои плейлисты</h2>
+        <button id="new-playlist-btn" class="auth-btn">+ Новый плейлист</button>
+      </div>
+      <div id="playlists-status" class="status hidden"></div>
+      <div id="playlists-list" class="playlists-list"></div>
+    </div>
+
+    <div id="playlist-view" class="hidden">
+      <button id="playlist-back-btn" class="back-btn">← К плейлистам</button>
+      <div class="playlists-head">
+        <h2 id="playlist-title" class="section-title"></h2>
+        <button id="playlist-share-btn" class="share-btn">Поделиться</button>
+      </div>
+      <div id="playlist-status" class="status hidden"></div>
+      <div id="playlist-tracks" class="track-list"></div>
+    </div>
+
+    <div id="wave-view" class="hidden">
+      <button id="wave-back-btn" class="back-btn">← Назад</button>
+      <h2 class="section-title">Моя волна</h2>
+      <div class="wave-card">
+        <img id="wave-cover" class="wave-cover" alt="Обложка" />
+        <div id="wave-title" class="panel-title"></div>
+        <div id="wave-artist" class="panel-artist"></div>
+        <div id="wave-status" class="status hidden"></div>
+        <div class="wave-controls">
+          <button id="wave-prev-btn" class="auth-btn" disabled>‹ Назад</button>
+          <button id="wave-dislike-btn" class="auth-btn wave-rate-btn">Далее 👎</button>
+          <button id="wave-neutral-btn" class="auth-btn wave-rate-btn">Далее 😐</button>
+          <button id="wave-like-btn" class="auth-btn wave-rate-btn">Далее ❤️</button>
+        </div>
+        <div class="wave-hint">Оценки влияют только на текущий сеанс волны</div>
+      </div>
+    </div>
+
+    <div id="profile-view" class="hidden">
+      <button id="profile-back-btn" class="back-btn">← Назад</button>
+      <h2 id="profile-name" class="section-title"></h2>
+      <div class="friend-code-row">
+        <span class="friend-code-label">Ваш код для друзей:</span>
+        <code id="profile-code" class="friend-code"></code>
+        <button id="copy-code-btn" class="account-link">Копировать</button>
+      </div>
+      <div id="profile-status" class="status hidden"></div>
+      <div id="profile-stats" class="stats-row"></div>
+      <h2 id="profile-artists-title" class="section-title hidden">Любимые исполнители</h2>
+      <div id="profile-artists" class="chip-list"></div>
+      <h2 id="profile-playlists-title" class="section-title hidden">Открытые плейлисты</h2>
+      <div id="profile-playlists" class="playlists-list"></div>
+      <h2 class="section-title">Друзья</h2>
+      <div class="friend-add-row">
+        <input id="friend-code-input" type="text" placeholder="Код друга (8 символов)" maxlength="8" autocomplete="off" />
+        <button id="friend-add-btn" class="auth-btn">Добавить</button>
+      </div>
+      <div id="friend-add-error" class="auth-error hidden"></div>
+      <div id="friends-list" class="playlists-list"></div>
+      <h2 id="requests-title" class="section-title hidden">Заявки в друзья</h2>
+      <div id="requests-list" class="playlists-list"></div>
+    </div>
+
+    <div id="friend-view" class="hidden">
+      <button id="friend-back-btn" class="back-btn">← К профилю</button>
+      <h2 id="friend-name" class="section-title"></h2>
+      <div class="friend-code-row">
+        <span class="friend-code-label">Код:</span>
+        <code id="friend-code" class="friend-code"></code>
+      </div>
+      <div id="friend-status" class="status hidden"></div>
+      <div id="friend-stats" class="stats-row"></div>
+      <h2 id="friend-artists-title" class="section-title hidden">Любимые исполнители</h2>
+      <div id="friend-artists" class="chip-list"></div>
+      <h2 id="friend-playlists-title" class="section-title hidden">Открытые плейлисты</h2>
+      <div id="friend-playlists" class="playlists-list"></div>
+    </div>
+
+    <div id="rooms-view" class="hidden">
+      <button id="rooms-back-btn" class="back-btn">← Назад</button>
+      <h2 class="section-title">Угадай мелодию</h2>
+      <div class="room-create-row">
+        <input id="room-name-input" type="text" placeholder="Название комнаты" maxlength="60" />
+        <select id="room-playlist-select"></select>
+        <button id="room-create-btn" class="auth-btn">Создать</button>
+      </div>
+      <div id="room-create-error" class="auth-error hidden"></div>
+      <div id="rooms-status" class="status hidden"></div>
+      <h2 id="my-rooms-title" class="section-title hidden">Мои комнаты</h2>
+      <div id="my-rooms-list" class="playlists-list"></div>
+      <h2 id="friend-rooms-title" class="section-title hidden">Комнаты друзей</h2>
+      <div id="friend-rooms-list" class="playlists-list"></div>
+    </div>
+
+    <div id="room-view" class="hidden">
+      <button id="room-back-btn" class="back-btn">← К комнатам</button>
+      <h2 id="room-name" class="section-title"></h2>
+      <div id="room-meta" class="card-meta"></div>
+      <div id="room-status" class="status hidden"></div>
+      <button id="play-room-btn" class="auth-btn play-room-btn">▶ Играть</button>
+      <h2 id="leaderboard-title" class="section-title hidden">Лидеры</h2>
+      <div id="leaderboard" class="leaderboard"></div>
+    </div>
+
+    <div id="game-view" class="hidden">
+      <div class="game-head">
+        <span id="game-counter" class="game-counter"></span>
+        <span id="game-timer" class="game-timer">0:00</span>
+      </div>
+      <div id="game-status" class="game-status"></div>
+      <div id="game-guess" class="game-guess hidden">
+        <div class="search-wrap game-search">
+          <input id="game-input" type="text" placeholder="Название или исполнитель…" autocomplete="off" />
+          <div id="game-suggest" class="suggest hidden"></div>
+        </div>
+        <button id="game-dontknow" class="share-btn">Не знаю</button>
+      </div>
+      <div class="game-hint">Пробел — остановить отрывок и угадывать</div>
+    </div>
+  </main>
+
+  <!-- Нижняя панель: плеер + текст выбранного трека -->
+  <aside id="panel" class="panel hidden">
+    <div class="panel-player">
+      <img id="panel-cover" class="panel-cover" alt="Обложка" />
+      <div class="panel-info">
+        <div id="panel-title" class="panel-title"></div>
+        <div id="panel-artist" class="panel-artist"></div>
+        <div id="panel-state" class="panel-state"></div>
+      </div>
+      <div class="sync-ctrl" title="Подстройка синхронизации текста">
+        <button id="sync-minus" class="sync-btn">−</button>
+        <span id="sync-value" class="sync-value">0.0с</span>
+        <button id="sync-plus" class="sync-btn">+</button>
+      </div>
+      <button id="like-btn" class="icon-btn like-btn" title="Мне нравится">♡</button>
+      <button id="download-btn" class="icon-btn" title="Скачать в «Скачанное»">⬇</button>
+      <button id="add-to-playlist-btn" class="icon-btn" title="Добавить в плейлист">+</button>
+      <button id="play-btn" class="play-btn" disabled>▶</button>
+      <div id="playlist-menu" class="playlist-menu hidden"></div>
+    </div>
+    <div id="lyrics" class="lyrics"></div>
+  </aside>
+
+  <audio id="audio"></audio>
+  <audio id="game-audio"></audio>
+
+  <!-- Модальное окно входа/регистрации -->
+  <div id="auth-modal" class="modal-overlay hidden">
+    <div class="modal">
+      <button id="auth-close" class="modal-close">✕</button>
+      <h3 id="auth-title">Вход</h3>
+      <div id="auth-error" class="auth-error hidden"></div>
+      <form id="auth-form">
+        <input id="auth-name" type="text" placeholder="Имя" class="hidden" autocomplete="nickname" />
+        <input id="auth-email" type="email" placeholder="Email" required autocomplete="email" />
+        <input id="auth-password" type="password" placeholder="Пароль" required autocomplete="current-password" />
+        <button type="submit" id="auth-submit" class="auth-btn">Войти</button>
+      </form>
+      <button id="auth-switch" class="auth-switch">Нет аккаунта? Зарегистрироваться</button>
+    </div>
+  </div>
+
+  <script type="module" src="/src/app/main.ts"></script>
+</body>
+</html>
