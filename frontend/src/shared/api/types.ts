@@ -74,6 +74,12 @@ export interface PlaylistSummary {
   name: string;
   trackCount: number;
   isPublic?: boolean;
+  /** false — совместный плейлист, где я участник (не владелец). */
+  isOwner?: boolean;
+  ownerName?: string;
+  /** Мои права: у владельца всегда true. */
+  canAdd?: boolean;
+  canRemove?: boolean;
 }
 
 export interface PlaylistTrackRow {
@@ -81,11 +87,26 @@ export interface PlaylistTrackRow {
   track: Track;
 }
 
+export type PlaylistRole = "owner" | "member" | "viewer";
+
 export interface PlaylistDetails {
   id: number;
   name: string;
   isPublic: boolean;
+  ownerName?: string;
+  /** owner — я владелец; member — я участник; viewer — чужой открытый. */
+  role?: PlaylistRole;
+  canAdd?: boolean;
+  canRemove?: boolean;
   tracks: PlaylistTrackRow[];
+}
+
+export interface PlaylistMember {
+  userId: number;
+  name: string;
+  friendCode: string;
+  canAdd: boolean;
+  canRemove: boolean;
 }
 
 export interface ProfileStats {

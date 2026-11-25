@@ -1,7 +1,7 @@
 import { showView } from "../../app/router";
 import { albumApi } from "../../entities/album/api";
 import { renderTrackRows } from "../../entities/track/ui/track-rows";
-import type { AlbumSummary, ArtistData } from "../../shared/api/types";
+import type { AlbumSummary, ArtistData, Track } from "../../shared/api/types";
 import { navBus } from "../../shared/lib/nav";
 import { selectTrack } from "../../widgets/player";
 
@@ -48,12 +48,18 @@ export async function openAlbum(
     }
     albumTitleEl.textContent = data.title;
     // Трекам подставляем обложку альбома и имя исполнителя — для панели плеера.
-    const tracks = data.tracks.map((t) => ({
+    const tracks: Track[] = data.tracks.map((t) => ({
       ...t,
       artist: t.artist ?? data.artist ?? currentArtist?.name ?? "",
       coverUrl: data.coverUrl,
     }));
-    renderTrackRows(albumTracksEl, tracks, (track) => selectTrack(track));
+    renderTrackRows(albumTracksEl, tracks, (track) =>
+      selectTrack(track, {
+        queue: tracks,
+        queueIndex: tracks.indexOf(track),
+        queueLabel: data.title,
+      }),
+    );
   } catch (err) {
     albumStatus.classList.remove("hidden");
     albumStatus.textContent = `Ошибка загрузки альбома: ${err instanceof Error ? err.message : String(err)}`;

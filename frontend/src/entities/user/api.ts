@@ -4,6 +4,7 @@ import {
   apiPost,
 } from "../../shared/api/client";
 import type {
+  FriendEntry,
   FriendRequestResult,
   LikedRow,
   ProfileData,
@@ -22,6 +23,9 @@ export const userApi = {
 
   // --- лайки ---
   getLikes: () => apiGet<LikedRow[]>("/api/likes"),
+
+  // --- друзья ---
+  getFriends: () => apiGet<FriendEntry[]>("/api/friends"),
 
   // --- профиль и друзья ---
   getProfile: () => apiGet<ProfileData>("/api/profile"),

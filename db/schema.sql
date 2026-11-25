@@ -74,6 +74,18 @@ CREATE TABLE IF NOT EXISTS playlist_tracks (
   PRIMARY KEY (playlist_id, track_id)
 );
 
+-- Совместные плейлисты: друзья-участники с правами на добавление и
+-- удаление треков. Владелец (playlists.user_id) имеет оба права всегда
+-- и строкой здесь не хранится.
+CREATE TABLE IF NOT EXISTS playlist_members (
+  playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  can_add     BOOLEAN NOT NULL DEFAULT true,
+  can_remove  BOOLEAN NOT NULL DEFAULT false,
+  added_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (playlist_id, user_id)
+);
+
 -- --- Социальный модуль: коды дружбы, друзья, статистика прослушивания ---
 
 -- Уникальный 8-символьный код (hex) для добавления в друзья.

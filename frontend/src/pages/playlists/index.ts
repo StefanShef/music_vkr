@@ -33,21 +33,27 @@ export async function openPlaylists(): Promise<void> {
     for (const pl of rows) {
       const row = document.createElement("div");
       row.className = "playlist-row";
-      row.innerHTML = `<span class="playlist-name">${pl.name}</span><span class="playlist-count">${pl.trackCount} треков${pl.isPublic ? " · публичный" : ""}</span>`;
+      const meta = pl.isOwner === false
+        ? `${pl.trackCount} треков · от ${pl.ownerName}`
+        : `${pl.trackCount} треков${pl.isPublic ? " · публичный" : ""}`;
+      row.innerHTML = `<span class="playlist-name">${pl.name}</span><span class="playlist-count">${meta}</span>`;
       row.addEventListener("click", () =>
         navBus.emit("open-playlist", { id: pl.id }),
       );
-      const del = document.createElement("button");
-      del.className = "playlist-del";
-      del.textContent = "✕";
-      del.title = "Удалить плейлист";
-      del.addEventListener("click", async (e) => {
-        e.stopPropagation();
-        if (!confirm(`Удалить плейлист «${pl.name}»?`)) return;
-        await playlistApi.remove(pl.id).catch(() => {});
-        void openPlaylists();
-      });
-      row.appendChild(del);
+      // Удалить плейлист может только владелец.
+      if (pl.isOwner !== false) {
+        const del = document.createElement("button");
+        del.className = "playlist-del";
+        del.textContent = "✕";
+        del.title = "Удалить плейлист";
+        del.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          if (!confirm(`Удалить плейлист «${pl.name}»?`)) return;
+          await playlistApi.remove(pl.id).catch(() => {});
+          void openPlaylists();
+        });
+        row.appendChild(del);
+      }
       playlistsList.appendChild(row);
     }
   } catch (err) {

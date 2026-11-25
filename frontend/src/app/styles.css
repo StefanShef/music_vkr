@@ -564,6 +564,47 @@ header {
   color: #ffffff;
 }
 
+.icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.icon-btn:disabled:hover {
+  border-color: #2a3048;
+  color: #c6cbe0;
+}
+
+.icon-btn svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+  display: block;
+  margin: 0 auto;
+}
+
+/* Активный режим повтора трека. */
+.icon-btn.active {
+  color: #4f7cff;
+  border-color: #4f7cff;
+}
+
+/* Кнопки «Моей волны» в панели плеера (видны при активной сессии). */
+.wave-controls-panel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  margin: 0 4px;
+  border-left: 1px solid #2a3048;
+  border-right: 1px solid #2a3048;
+}
+
+.wave-controls-panel .icon-btn {
+  width: 34px;
+  height: 34px;
+  font-size: 15px;
+}
+
 .like-btn.liked {
   color: #ff5d7a;
   border-color: #ff5d7a;
@@ -1006,4 +1047,39 @@ header {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* --- Совместные плейлисты --- */
+
+#playlist-member-select {
+  flex: 1;
+  min-width: 180px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid #2a3048;
+  background: #1b1f2e;
+  color: #e8eaf2;
+  font-size: 14px;
+}
+
+.member-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #8a90a6;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.member-right input {
+  accent-color: #4f7cff;
+  cursor: pointer;
+}
+
+.member-rights {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
 }

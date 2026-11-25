@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Музыкальный агрегатор API</title>
-  <script type="module" crossorigin src="/assets/index-DMWAJAlb.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index-CopX8xDR.css">
+  <script type="module" crossorigin src="/assets/index-BNHtOCqC.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-CrMDQA7k.css">
 </head>
 <body>
   <header>
@@ -92,6 +92,21 @@
       </div>
       <div id="playlist-status" class="status hidden"></div>
       <div id="playlist-tracks" class="track-list"></div>
+      <div id="playlist-members" class="hidden">
+        <h2 class="section-title">Участники</h2>
+        <div id="playlist-members-list" class="playlists-list"></div>
+        <div class="friend-add-row">
+          <select id="playlist-member-select"></select>
+          <label class="member-right">
+            <input id="member-can-add" type="checkbox" checked /> добавление
+          </label>
+          <label class="member-right">
+            <input id="member-can-remove" type="checkbox" /> удаление
+          </label>
+          <button id="playlist-member-add-btn" class="auth-btn">Добавить</button>
+        </div>
+        <div id="playlist-member-error" class="auth-error hidden"></div>
+      </div>
     </div>
 
     <div id="wave-view" class="hidden">
@@ -209,10 +224,25 @@
         <span id="sync-value" class="sync-value">0.0с</span>
         <button id="sync-plus" class="sync-btn">+</button>
       </div>
+      <div id="wave-controls" class="wave-controls-panel hidden" title="Моя волна">
+        <button id="wave-panel-prev" class="icon-btn" title="Назад по истории волны">‹</button>
+        <button id="wave-panel-dislike" class="icon-btn" title="Далее: не понравилось">👎</button>
+        <button id="wave-panel-neutral" class="icon-btn" title="Далее: нейтрально">😐</button>
+        <button id="wave-panel-like" class="icon-btn" title="Далее: понравилось">❤️</button>
+      </div>
       <button id="like-btn" class="icon-btn like-btn" title="Мне нравится">♡</button>
       <button id="download-btn" class="icon-btn" title="Скачать в «Скачанное»">⬇</button>
       <button id="add-to-playlist-btn" class="icon-btn" title="Добавить в плейлист">+</button>
+      <button id="mode-btn" class="icon-btn" title="Режим: без повтора">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
+      </button>
+      <button id="prev-btn" class="icon-btn" title="Предыдущий трек" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2.5v14H6zM20 5v14L9 12z"/></svg>
+      </button>
       <button id="play-btn" class="play-btn" disabled>▶</button>
+      <button id="next-btn" class="icon-btn" title="Следующий трек" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 5H18v14h-2.5zM4 5v14l11-7z"/></svg>
+      </button>
       <div id="playlist-menu" class="playlist-menu hidden"></div>
     </div>
     <div id="lyrics" class="lyrics"></div>

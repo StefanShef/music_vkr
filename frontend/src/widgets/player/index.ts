@@ -1,6 +1,19 @@
 import { getCurrentUser } from "../../entities/session/model";
+import { artistApi } from "../../entities/artist/api";
 import { trackApi } from "../../entities/track/api";
 import { isLiked, toggleLike } from "../../features/like-track/model";
+import {
+  clearQueue,
+  cycleMode,
+  getMode,
+  hasNext,
+  hasPrev,
+  moveNext,
+  movePrev,
+  normTitle,
+  queueEvents,
+  setQueue,
+} from "../../features/play-queue/model";
 import {
   flushListen,
   resetTracker,
@@ -18,9 +31,13 @@ import {
 import { initPlaylistMenu } from "../../features/add-to-playlist/model";
 import { initDownloadButton } from "../../features/download-track/model";
 import {
+  canGoPrev,
   isWaveActive,
   sendWaveEvent,
   setWaveActive,
+  waveAdvance,
+  waveEvents,
+  wavePrev,
 } from "../../features/wave-session/model";
 import { parseLrc } from "../../shared/lib/lrc";
 import type { LyricLine } from "../../shared/lib/lrc";
@@ -34,7 +51,11 @@ import type { Track } from "../../shared/api/types";
  */
 
 /** События плеера для внешних подписчиков (страница «Волна»). */
-export const playerEvents = new Bus<{ ended: void }>();
+export const playerEvents = new Bus<{
+  ended: void;
+  error: void;
+  playing: void;
+}>();
 
 const panel = document.getElementById("panel") as HTMLElement;
 const panelCover = document.getElementById("panel-cover") as HTMLImageElement;
@@ -53,6 +74,22 @@ const syncMinusBtn = document.getElementById("sync-minus") as HTMLButtonElement;
 const syncPlusBtn = document.getElementById("sync-plus") as HTMLButtonElement;
 const syncValueEl = document.getElementById("sync-value") as HTMLElement;
 const audio = document.getElementById("audio") as HTMLAudioElement;
+const prevBtn = document.getElementById("prev-btn") as HTMLButtonElement;
+const nextBtn = document.getElementById("next-btn") as HTMLButtonElement;
+const modeBtn = document.getElementById("mode-btn") as HTMLButtonElement;
+const waveControlsEl = document.getElementById("wave-controls") as HTMLElement;
+const wavePanelPrev = document.getElementById(
+  "wave-panel-prev",
+) as HTMLButtonElement;
+const wavePanelDislike = document.getElementById(
+  "wave-panel-dislike",
+) as HTMLButtonElement;
+const wavePanelNeutral = document.getElementById(
+  "wave-panel-neutral",
+) as HTMLButtonElement;
+const wavePanelLike = document.getElementById(
+  "wave-panel-like",
+) as HTMLButtonElement;
 
 let currentTrack: Track | null = null;
 let syncedLines: LyricLine[] = [];
@@ -120,11 +157,12 @@ async function loadLyrics(track: Track): Promise<void> {
   }
 }
 
-async function downloadAndPlay(track: Track): Promise<void> {
+async function downloadAndPlay(track: Track, srcOverride?: string): Promise<void> {
   try {
     // Потоковое воспроизведение: файл не скачивается, браузер играет
-    // MP3-поток по мере поступления (см. /api/stream).
-    audio.src = trackApi.streamUrl(track);
+    // MP3-поток по мере поступления (см. /api/stream). Волна может передать
+    // готовый blob-URL (srcOverride) для мгновенного старта.
+    audio.src = srcOverride ?? trackApi.streamUrl(track);
     playBtn.disabled = false;
     panelState.textContent = "";
     await audio.play();
@@ -133,9 +171,8 @@ async function downloadAndPlay(track: Track): Promise<void> {
   }
 }
 
-/** Выбор трека: текст + потоковое воспроизведение. */
-export function selectTrack(track: Track, { wave = false }: { wave?: boolean } = {}): void {
-  if (!wave) setWaveActive(false); // ручной выбор выключает автопродолжение волны
+/** Отрисовка и воспроизведение трека без смены контекста (очереди/волны). */
+function applyTrack(track: Track, srcOverride?: string): void {
   const prevTrack = currentTrack;
   currentTrack = track;
   updateLikeBtn();
@@ -156,7 +193,88 @@ export function selectTrack(track: Track, { wave = false }: { wave?: boolean } =
   playBtn.disabled = true;
 
   void loadLyrics(track);
-  void downloadAndPlay(track);
+  void downloadAndPlay(track, srcOverride);
+}
+
+// Ленивая очередь исполнителя: трек запущен вне списка (поиск, чарт) —
+// подгружаем треки его исполнителя и, если трек там есть, делаем их очередью.
+let artistQueueGen = 0;
+
+async function loadArtistQueue(track: Track): Promise<void> {
+  const gen = ++artistQueueGen;
+  if (!track.artist) return;
+  try {
+    const data = await artistApi.getArtist(track.artist);
+    if (gen !== artistQueueGen) return; // за время запроса выбрали другой трек
+    const expected = normTitle(track.title);
+    const idx = data.tracks.findIndex((t) => normTitle(t.title) === expected);
+    if (idx >= 0) setQueue(data.tracks, idx, data.name);
+  } catch {
+    // Исполнитель не найден — остаёмся без очереди.
+  }
+}
+
+/** Опции выбора трека: очередь — список контекста, из которого запущен трек. */
+export interface SelectTrackOptions {
+  wave?: boolean;
+  srcOverride?: string;
+  queue?: Track[];
+  queueIndex?: number;
+  queueLabel?: string;
+}
+
+/** Выбор трека: текст + потоковое воспроизведение (+ очередь контекста). */
+export function selectTrack(
+  track: Track,
+  { wave = false, srcOverride, queue, queueIndex, queueLabel }: SelectTrackOptions = {},
+): void {
+  if (!wave) setWaveActive(false); // ручной выбор выключает автопродолжение волны
+  if (queue && queueIndex != null && queueIndex >= 0) {
+    artistQueueGen += 1; // отменяем ленивую подгрузку очереди
+    setQueue(queue, queueIndex, queueLabel ?? "");
+  } else if (!wave) {
+    clearQueue();
+    void loadArtistQueue(track);
+  }
+  applyTrack(track, srcOverride);
+}
+
+/** Переход по очереди контекста (кнопки ‹ › в панели). */
+function playQueueNext(): void {
+  const track = moveNext();
+  if (track) applyTrack(track);
+}
+
+function playQueuePrev(): void {
+  const track = movePrev();
+  if (track) applyTrack(track);
+}
+
+/** Иконки и подсказки кнопки режима воспроизведения (одна кнопка-цикл). */
+const MODE_ICONS: Record<string, string> = {
+  off: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>',
+  one: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z"/></svg>',
+  shuffle: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>',
+  all: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>',
+};
+const MODE_TITLES: Record<string, string> = {
+  off: "Режим: без повтора",
+  one: "Режим: повтор одного трека",
+  shuffle: "Режим: случайный порядок",
+  all: "Режим: повтор очереди",
+};
+
+/** Состояние кнопок очереди и видимость кнопок волны. */
+function updateQueueButtons(): void {
+  const wave = isWaveActive();
+  const mode = getMode();
+  prevBtn.disabled = wave || !hasPrev();
+  nextBtn.disabled = wave || !hasNext();
+  modeBtn.classList.toggle("active", mode !== "off");
+  modeBtn.innerHTML = MODE_ICONS[mode] ?? MODE_ICONS.off;
+  modeBtn.title = MODE_TITLES[mode] ?? MODE_TITLES.off;
+  waveControlsEl.classList.toggle("hidden", !wave);
+  wavePanelPrev.disabled = !canGoPrev();
 }
 
 let playlistMenu!: { toggle: () => void; hide: () => void };
@@ -176,8 +294,18 @@ export function initPlayer(): void {
     if (audio.paused) void audio.play();
     else audio.pause();
   });
-  audio.addEventListener("play", () => (playBtn.textContent = "⏸"));
+  audio.addEventListener("play", () => {
+    playBtn.textContent = "⏸";
+    playerEvents.emit("playing", undefined);
+  });
   audio.addEventListener("pause", () => (playBtn.textContent = "▶"));
+  // Ошибка загрузки/декодирования (битый поток, 502 от /api/stream):
+  // сообщаем снаружи — «Волна» по этому событию пропускает трек.
+  audio.addEventListener("error", () => {
+    if (!currentTrack) return;
+    panelState.textContent = "Не удалось воспроизвести трек";
+    playerEvents.emit("error", undefined);
+  });
 
   // Сдвиг по разнице длительностей (LRCLIB ↔ YouTube).
   audio.addEventListener("loadedmetadata", () => {
@@ -210,7 +338,44 @@ export function initPlayer(): void {
   audio.addEventListener("pause", () => void flushListen(currentTrack));
   audio.addEventListener("ended", () => {
     void flushListen(currentTrack);
-    playerEvents.emit("ended", undefined);
+    if (isWaveActive()) {
+      // Волна сама решает, что играть дальше (нейтральный переход).
+      playerEvents.emit("ended", undefined);
+      return;
+    }
+    if (getMode() === "one") {
+      audio.currentTime = 0;
+      void audio.play();
+      return;
+    }
+    if (hasNext()) playQueueNext();
+  });
+
+  // Кнопки очереди и цикл режима воспроизведения.
+  prevBtn.addEventListener("click", playQueuePrev);
+  nextBtn.addEventListener("click", playQueueNext);
+  modeBtn.addEventListener("click", () => {
+    cycleMode();
+    updateQueueButtons();
+  });
+  queueEvents.on("changed", updateQueueButtons);
+
+  // Кнопки волны в панели: сессия живёт, даже когда страница волны свёрнута.
+  wavePanelPrev.addEventListener("click", wavePrev);
+  wavePanelDislike.addEventListener("click", () => void waveAdvance("session_dislike"));
+  wavePanelNeutral.addEventListener("click", () => void waveAdvance("session_neutral"));
+  wavePanelLike.addEventListener("click", () => void waveAdvance("session_like"));
+  waveEvents.on("active", updateQueueButtons);
+  waveEvents.on("track", ({ track, srcOverride }) => {
+    // Повторная эмиссия того же трека (переоткрытие страницы волны) —
+    // воспроизведение не перезапускаем.
+    if (
+      currentTrack?.canonicalId &&
+      currentTrack.canonicalId === track.canonicalId
+    ) {
+      return;
+    }
+    applyTrack(track, srcOverride);
   });
 
   likeBtn.addEventListener("click", async () => {

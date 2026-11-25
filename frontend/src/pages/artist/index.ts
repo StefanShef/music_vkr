@@ -108,7 +108,12 @@ function showArtistView(data: ArtistData): void {
     renderTrackRows(
       artistTracksGrid,
       data.tracks,
-      (track) => selectTrack(track),
+      (track) =>
+        selectTrack(track, {
+          queue: data.tracks,
+          queueIndex: data.tracks.indexOf(track),
+          queueLabel: data.name,
+        }),
       { showAlbum: true },
     );
   }

@@ -51,10 +51,12 @@ export function initPlaylistMenu(deps: PlaylistMenuDeps): {
     menu.classList.remove("hidden");
     const playlists = await playlistApi.list().catch(() => []);
     menu.innerHTML = "";
-    for (const pl of playlists) {
+    // Показываем только плейлисты, куда есть право добавления.
+    for (const pl of playlists.filter((p) => p.canAdd !== false)) {
       const item = document.createElement("button");
       item.className = "playlist-menu-item";
-      item.textContent = pl.name;
+      item.textContent =
+        pl.isOwner === false ? `${pl.name} · ${pl.ownerName}` : pl.name;
       item.addEventListener("click", () => void addTo(pl.id, pl.name));
       menu.appendChild(item);
     }

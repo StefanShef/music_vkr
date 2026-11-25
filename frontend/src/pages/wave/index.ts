@@ -1,23 +1,21 @@
 import { showView } from "../../app/router";
-import type { WaveEventAction } from "../../entities/wave/api";
-import { waveApi } from "../../entities/wave/api";
 import { requireAuth } from "../../features/auth/model";
 import {
   canGoPrev,
-  currentTrack,
+  ensureWaveSession,
   isWaveActive,
-  prevTrack,
-  pushTrack,
-  sendWaveEvent,
-  setWaveActive,
-  startWaveSession,
+  waveAdvance,
+  waveEvents,
+  wavePrev,
 } from "../../features/wave-session/model";
 import type { Track } from "../../shared/api/types";
-import { playerEvents, selectTrack } from "../../widgets/player";
+import { playerEvents } from "../../widgets/player";
 
 /**
- * «Моя волна»: бесконечная персональная лента.
- * Кнопки «Дальше» с тремя оценками влияют на подбор только в рамках сеанса.
+ * «Моя волна»: бесконечная персональная лента (тонкое представление).
+ * Вся логика сеанса — в features/wave-session: страницу можно свернуть,
+ * трек продолжит играть, автопродолжение по концу трека не прервётся,
+ * а кнопки оценок останутся доступны в панели плеера.
  */
 
 const waveBackBtn = document.getElementById(
@@ -40,67 +38,65 @@ const waveLikeBtn = document.getElementById(
   "wave-like-btn",
 ) as HTMLButtonElement;
 
-function renderWaveTrack(data: Track): void {
-  waveCover.src = data.coverUrl || "";
-  waveTitle.textContent = data.title;
-  waveArtist.textContent = data.artist;
-  selectTrack(data, { wave: true }); // панель + потоковое воспроизведение
+/** Счётчик подряд упавших треков — защита от бесконечного авто-пропуска. */
+let consecutiveErrors = 0;
+
+function renderTrack(track: Track): void {
+  waveCover.src = track.coverUrl || "";
+  waveTitle.textContent = track.title;
+  waveArtist.textContent = track.artist;
+  wavePrevBtn.disabled = !canGoPrev();
 }
 
-function setWaveButtons(disabled: boolean): void {
-  waveDislikeBtn.disabled = disabled;
-  waveNeutralBtn.disabled = disabled;
-  waveLikeBtn.disabled = disabled;
-  wavePrevBtn.disabled = disabled || !canGoPrev();
-}
-
-/** action — оценка уходящего трека: session_like | session_neutral | session_dislike. */
-async function waveNext(action: WaveEventAction | null = null): Promise<void> {
-  if (action) sendWaveEvent(currentTrack()?.canonicalId, action);
-  setWaveButtons(true);
-  waveStatus.classList.remove("hidden");
-  waveStatus.textContent = "Подбираю трек…";
-  try {
-    const data = await waveApi.next();
+function renderStatus(message: string | null): void {
+  if (!message) {
     waveStatus.classList.add("hidden");
-    pushTrack(data);
-    renderWaveTrack(data);
-  } catch (err) {
-    waveStatus.textContent = err instanceof Error ? err.message : String(err);
-  } finally {
-    setWaveButtons(false);
+    return;
   }
-}
-
-function wavePrev(): void {
-  const track = prevTrack();
-  if (!track) return;
-  waveStatus.classList.add("hidden");
-  renderWaveTrack(track);
-  setWaveButtons(false);
+  waveStatus.classList.remove("hidden");
+  waveStatus.textContent = message;
 }
 
 export function openWave(): void {
   if (!requireAuth()) return;
-  // Новый сеанс волны: сбрасываем историю и сеансовые оценки на сервере.
-  startWaveSession();
   showView("wave-view");
-  void waveNext();
+  // Если сессия уже идёт (страницу сворачивали) — покажет текущий трек,
+  // иначе начнёт новый сеанс.
+  void ensureWaveSession();
 }
 
 export function initWavePage(): void {
   waveBackBtn.addEventListener("click", () => {
-    setWaveActive(false);
+    // Сессия НЕ завершается: волна играет дальше, кнопки — в панели плеера.
     showView("main-view");
   });
   wavePrevBtn.addEventListener("click", wavePrev);
-  waveDislikeBtn.addEventListener("click", () => void waveNext("session_dislike"));
-  waveNeutralBtn.addEventListener("click", () => void waveNext("session_neutral"));
-  waveLikeBtn.addEventListener("click", () => void waveNext("session_like"));
+  waveDislikeBtn.addEventListener("click", () => void waveAdvance("session_dislike"));
+  waveNeutralBtn.addEventListener("click", () => void waveAdvance("session_neutral"));
+  waveLikeBtn.addEventListener("click", () => void waveAdvance("session_like"));
+
+  waveEvents.on("track", ({ track }) => renderTrack(track));
+  waveEvents.on("status", renderStatus);
 
   // Конец трека в волне — нейтральный переход к следующему.
   playerEvents.on("ended", () => {
     if (!isWaveActive()) return;
-    void waveNext("session_neutral");
+    void waveAdvance("session_neutral");
+  });
+
+  // Битый трек (ошибка декодирования/потока) — пропускаем автоматически.
+  // Если падают несколько треков подряд, останавливаемся: проблема в сети.
+  playerEvents.on("playing", () => {
+    consecutiveErrors = 0;
+  });
+  playerEvents.on("error", () => {
+    if (!isWaveActive()) return;
+    consecutiveErrors += 1;
+    if (consecutiveErrors >= 3) {
+      renderStatus("Не удаётся воспроизвести треки — проверьте подключение");
+      return;
+    }
+    renderStatus("Трек недоступен, пропускаю…");
+    void waveAdvance("session_neutral");
   });
 }

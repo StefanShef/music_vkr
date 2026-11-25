@@ -1,12 +1,19 @@
 import { showView } from "../../app/router";
 import { playlistApi } from "../../entities/playlist/api";
-import type { PlaylistTrackRow } from "../../shared/api/types";
+import { userApi } from "../../entities/user/api";
+import type {
+  FriendEntry,
+  PlaylistMember,
+  PlaylistTrackRow,
+  Track,
+} from "../../shared/api/types";
 import { formatDuration } from "../../shared/lib/format";
 import { selectTrack } from "../../widgets/player";
 
 /**
- * Страница плейлиста: треки с удалением (свой) или readonly-просмотр
- * (публичный плейлист друга — без кнопок удаления и шаринга).
+ * Страница плейлиста: треки (удаление — по праву canRemove),
+ * владельцу — блок участников с редактируемыми правами,
+ * публичный чужой — readonly-просмотр.
  */
 
 const playlistBackBtn = document.getElementById(
@@ -24,9 +31,35 @@ const playlistTracksEl = document.getElementById(
 const playlistShareBtn = document.getElementById(
   "playlist-share-btn",
 ) as HTMLButtonElement;
+const membersBlock = document.getElementById("playlist-members") as HTMLElement;
+const membersList = document.getElementById(
+  "playlist-members-list",
+) as HTMLElement;
+const memberSelect = document.getElementById(
+  "playlist-member-select",
+) as HTMLSelectElement;
+const memberCanAdd = document.getElementById(
+  "member-can-add",
+) as HTMLInputElement;
+const memberCanRemove = document.getElementById(
+  "member-can-remove",
+) as HTMLInputElement;
+const memberAddBtn = document.getElementById(
+  "playlist-member-add-btn",
+) as HTMLButtonElement;
+const memberError = document.getElementById(
+  "playlist-member-error",
+) as HTMLElement;
+
+let currentPlaylistId: number | null = null;
 
 /** Строка трека: номер, название, исполнитель, длительность. */
-function buildTrackRow(row: PlaylistTrackRow, index: number): HTMLElement {
+function buildTrackRow(
+  row: PlaylistTrackRow,
+  index: number,
+  queue: Track[],
+  queueLabel: string,
+): HTMLElement {
   const el = document.createElement("div");
   el.className = "track-row";
   el.innerHTML = `
@@ -34,7 +67,10 @@ function buildTrackRow(row: PlaylistTrackRow, index: number): HTMLElement {
     <span class="track-name" title="${row.track.title}">${row.track.title}</span>
     <span class="track-album" title="${row.track.artist}">${row.track.artist}</span>
     <span class="track-dur">${formatDuration(row.track.durationMs)}</span>`;
-  el.addEventListener("click", () => selectTrack(row.track));
+  el.addEventListener("click", () =>
+    // Очередь плеера — весь плейлист, навигация ‹ › идёт по нему.
+    selectTrack(row.track, { queue, queueIndex: index, queueLabel }),
+  );
   return el;
 }
 
@@ -44,36 +80,53 @@ export async function openPlaylist(id: number): Promise<void> {
   playlistStatus.classList.remove("hidden");
   playlistStatus.textContent = "Загружаю…";
   playlistTracksEl.innerHTML = "";
+  membersBlock.classList.add("hidden");
   try {
     const pl = await playlistApi.get(id);
+    currentPlaylistId = pl.id;
     playlistTitleEl.textContent = pl.name;
     playlistStatus.classList.add("hidden");
-    playlistShareBtn.classList.remove("hidden");
-    playlistShareBtn.textContent = pl.isPublic ? "Публичный ✓" : "Поделиться";
-    playlistShareBtn.onclick = async () => {
-      if (pl.isPublic) return;
-      await playlistApi.setPublic(pl.id, true).catch(() => {});
-      playlistShareBtn.textContent = "Публичный ✓";
-    };
+
+    const isOwner = pl.role === "owner";
+    // «Поделиться» (публичность для друзей) доступна только владельцу.
+    playlistShareBtn.classList.toggle("hidden", !isOwner);
+    if (isOwner) {
+      playlistShareBtn.textContent = pl.isPublic ? "Публичный ✓" : "Поделиться";
+      playlistShareBtn.onclick = async () => {
+        if (pl.isPublic) return;
+        await playlistApi.setPublic(pl.id, true).catch(() => {});
+        playlistShareBtn.textContent = "Публичный ✓";
+      };
+    }
+
     if (pl.tracks.length === 0) {
       playlistStatus.classList.remove("hidden");
       playlistStatus.textContent = "В плейлисте пока нет треков";
-      return;
-    }
-    pl.tracks.forEach((row, i) => {
-      const el = buildTrackRow(row, i);
-      const del = document.createElement("button");
-      del.className = "track-del";
-      del.textContent = "✕";
-      del.title = "Убрать из плейлиста";
-      del.addEventListener("click", async (e) => {
-        e.stopPropagation();
-        await playlistApi.removeTrack(pl.id, row.trackId).catch(() => {});
-        el.remove();
+    } else {
+      const queue = pl.tracks.map((row) => row.track);
+      pl.tracks.forEach((row, i) => {
+        const el = buildTrackRow(row, i, queue, pl.name);
+        if (pl.canRemove) {
+          const del = document.createElement("button");
+          del.className = "track-del";
+          del.textContent = "✕";
+          del.title = "Убрать из плейлиста";
+          del.addEventListener("click", async (e) => {
+            e.stopPropagation();
+            await playlistApi.removeTrack(pl.id, row.trackId).catch(() => {});
+            el.remove();
+          });
+          el.appendChild(del);
+        }
+        playlistTracksEl.appendChild(el);
       });
-      el.appendChild(del);
-      playlistTracksEl.appendChild(el);
-    });
+    }
+
+    // Совместный плейлист: управление участниками — только владельцу.
+    if (isOwner) {
+      membersBlock.classList.remove("hidden");
+      void loadMembers(pl.id);
+    }
   } catch (err) {
     playlistStatus.textContent = `Ошибка: ${err instanceof Error ? err.message : String(err)}`;
   }
@@ -85,11 +138,13 @@ export async function openSharedPlaylist(
   name: string,
 ): Promise<void> {
   showView("playlist-view");
+  currentPlaylistId = null;
   playlistTitleEl.textContent = name;
   playlistStatus.classList.remove("hidden");
   playlistStatus.textContent = "Загружаю…";
   playlistTracksEl.innerHTML = "";
   playlistShareBtn.classList.add("hidden");
+  membersBlock.classList.add("hidden");
   try {
     const pl = await playlistApi.get(id);
     playlistStatus.classList.add("hidden");
@@ -98,14 +153,141 @@ export async function openSharedPlaylist(
       playlistStatus.textContent = "В плейлисте пока нет треков";
       return;
     }
+    const queue = pl.tracks.map((r) => r.track);
     pl.tracks.forEach((row, i) => {
-      playlistTracksEl.appendChild(buildTrackRow(row, i));
+      playlistTracksEl.appendChild(buildTrackRow(row, i, queue, name));
     });
   } catch (err) {
     playlistTracksEl.innerHTML = `<div class="status">Ошибка: ${err instanceof Error ? err.message : String(err)}</div>`;
   }
 }
 
+// --- Участники совместного плейлиста (владелец) ---
+
+async function loadMembers(playlistId: number): Promise<void> {
+  membersList.innerHTML = "";
+  memberError.classList.add("hidden");
+  try {
+    const [members, friends] = await Promise.all([
+      playlistApi.listMembers(playlistId),
+      userApi.getFriends(),
+    ]);
+    renderMembers(playlistId, members);
+    renderMemberSelect(members, friends);
+  } catch (err) {
+    memberError.textContent = err instanceof Error ? err.message : String(err);
+    memberError.classList.remove("hidden");
+  }
+}
+
+function buildRightCheckbox(
+  label: string,
+  checked: boolean,
+  onChange: (checked: boolean) => Promise<void>,
+): HTMLLabelElement {
+  const el = document.createElement("label");
+  el.className = "member-right";
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.checked = checked;
+  box.addEventListener("change", async () => {
+    box.disabled = true;
+    try {
+      await onChange(box.checked);
+    } catch {
+      box.checked = !box.checked; // откат при ошибке
+    } finally {
+      box.disabled = false;
+    }
+  });
+  el.append(box, document.createTextNode(label));
+  return el;
+}
+
+function renderMembers(playlistId: number, members: PlaylistMember[]): void {
+  membersList.innerHTML = "";
+  if (members.length === 0) {
+    membersList.innerHTML = `<div class="status">Пока только вы — добавьте друзей</div>`;
+    return;
+  }
+  for (const m of members) {
+    const row = document.createElement("div");
+    row.className = "playlist-row";
+    const name = document.createElement("span");
+    name.className = "playlist-name";
+    name.textContent = m.name;
+    const rights = document.createElement("div");
+    rights.className = "member-rights";
+    rights.append(
+      buildRightCheckbox("добавление", m.canAdd, async (checked) => {
+        await playlistApi.updateMember(playlistId, m.userId, {
+          canAdd: checked,
+          canRemove: m.canRemove,
+        });
+        m.canAdd = checked;
+      }),
+      buildRightCheckbox("удаление", m.canRemove, async (checked) => {
+        await playlistApi.updateMember(playlistId, m.userId, {
+          canAdd: m.canAdd,
+          canRemove: checked,
+        });
+        m.canRemove = checked;
+      }),
+    );
+    const del = document.createElement("button");
+    del.className = "playlist-del";
+    del.textContent = "✕";
+    del.title = "Убрать участника";
+    del.addEventListener("click", async () => {
+      await playlistApi.removeMember(playlistId, m.userId).catch(() => {});
+      void loadMembers(playlistId);
+    });
+    row.append(name, rights, del);
+    membersList.appendChild(row);
+  }
+}
+
+/** В селект — только друзья, ещё не добавленные в участники. */
+function renderMemberSelect(
+  members: PlaylistMember[],
+  friends: FriendEntry[],
+): void {
+  const memberIds = new Set(members.map((m) => m.userId));
+  const candidates = friends.filter((f) => !memberIds.has(f.id));
+  memberSelect.innerHTML = "";
+  if (candidates.length === 0) {
+    const opt = document.createElement("option");
+    opt.value = "";
+    opt.textContent = "Все друзья уже добавлены";
+    memberSelect.appendChild(opt);
+    return;
+  }
+  for (const f of candidates) {
+    const opt = document.createElement("option");
+    opt.value = String(f.id);
+    opt.textContent = f.name;
+    memberSelect.appendChild(opt);
+  }
+}
+
 export function initPlaylistPage(): void {
   playlistBackBtn.addEventListener("click", () => showView("playlists-view"));
+  memberAddBtn.addEventListener("click", async () => {
+    const userId = Number(memberSelect.value);
+    if (!currentPlaylistId || !userId) return;
+    memberError.classList.add("hidden");
+    memberAddBtn.disabled = true;
+    try {
+      await playlistApi.addMember(currentPlaylistId, userId, {
+        canAdd: memberCanAdd.checked,
+        canRemove: memberCanRemove.checked,
+      });
+      await loadMembers(currentPlaylistId);
+    } catch (err) {
+      memberError.textContent = err instanceof Error ? err.message : String(err);
+      memberError.classList.remove("hidden");
+    } finally {
+      memberAddBtn.disabled = false;
+    }
+  });
 }

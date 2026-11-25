@@ -14,11 +14,6 @@ const likesBackBtn = document.getElementById(
 const likesStatus = document.getElementById("likes-status") as HTMLElement;
 const likesGrid = document.getElementById("likes-grid") as HTMLElement;
 
-const cardCallbacks = {
-  onSelect: (track: Track) => selectTrack(track),
-  onArtistClick: (name: string) => navBus.emit("open-artist", { name }),
-};
-
 export async function openLikes(): Promise<void> {
   if (!requireAuth()) return;
   showView("likes-view");
@@ -32,11 +27,17 @@ export async function openLikes(): Promise<void> {
       likesStatus.classList.remove("hidden");
       likesStatus.textContent = "Пока пусто — лайкайте треки ♡";
     } else {
-      renderTrackCards(
-        likesGrid,
-        rows.map((row) => row.track),
-        cardCallbacks,
-      );
+      const tracks = rows.map((row) => row.track);
+      renderTrackCards(likesGrid, tracks, {
+        // Лайки — тоже список: навигация ‹ › идёт по нему.
+        onSelect: (track: Track) =>
+          selectTrack(track, {
+            queue: tracks,
+            queueIndex: tracks.indexOf(track),
+            queueLabel: "Мне нравится",
+          }),
+        onArtistClick: (name: string) => navBus.emit("open-artist", { name }),
+      });
     }
   } catch (err) {
     likesStatus.textContent = `Ошибка загрузки: ${err instanceof Error ? err.message : String(err)}`;

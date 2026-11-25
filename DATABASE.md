@@ -100,6 +100,20 @@ UNIQUE(title, artist_id, source).
 ### `playlist_tracks`
 PK (playlist_id, track_id); `track JSONB` — снапшот карточки; `added_at`.
 
+### `playlist_members` — совместные плейлисты
+| Поле | Тип | Назначение |
+|---|---|---|
+| playlist_id | INT → playlists CASCADE | PK: (playlist_id, user_id) |
+| user_id | INT → users CASCADE | участник (друг владельца) |
+| can_add | BOOLEAN DEFAULT true | право добавлять треки |
+| can_remove | BOOLEAN DEFAULT false | право удалять треки |
+| added_at | TIMESTAMPTZ | |
+
+Владелец плейлиста строкой здесь не хранится — его права (оба действия,
+управление участниками, публичность) неизменны. Права участника владелец
+может редактировать в любой момент; участником может стать только друг.
+Участники видят совместный плейлист в своём списке наряду со своими.
+
 ## 1.3. Социальный модуль
 
 ### `friend_requests` — заявки в друзья
@@ -239,7 +253,7 @@ PK (user_id, canonical_id); `score`, `reason JSONB` (обоснование
 artists ─┬─< albums ─< tracks (>─ artists)
 users ─┬─< sessions
        ├─< likes                ┌─< playlists ─< playlist_tracks
-       ├─< friend_requests      │    ↑ rooms.playlist_id
+       ├─< friend_requests      │    ↑ rooms.playlist_id   └─< playlist_members (>─ users)
        ├─< friendships          ├─< rooms ─< room_results (>─ users)
        ├─< listening_events     │
        ├─< interactions >───────┼──> canonical_tracks >── artists_canon

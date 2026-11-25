@@ -264,7 +264,7 @@ app.get("/api/stream", async (req, res) => {
   }
   try {
     const query = [title, artist].filter(Boolean).join(" - ");
-    const result = await streamByQuery(query, title);
+    const result = await streamByQuery(query, title, artist);
     if (!result) {
       return res.status(404).json({ error: "Трек не найден" });
     }
@@ -289,7 +289,7 @@ app.get("/api/stream/resolve", async (req, res) => {
   }
   try {
     const query = [title, artist].filter(Boolean).join(" - ");
-    const info = await resolveByQuery(query, title);
+    const info = await resolveByQuery(query, title, artist);
     if (!info) {
       return res.status(404).json({ error: "Трек не найден" });
     }
@@ -320,7 +320,7 @@ app.post("/api/download", auth.requireUser, async (req, res) => {
   try {
     // Формат запроса к YouTube Music: «Название - Исполнитель».
     const query = [title, artist].filter(Boolean).join(" - ");
-    const result = await downloadByQuery(query, title);
+    const result = await downloadByQuery(query, title, artist);
     if (!result) {
       return res.status(404).json({ error: "Трек не найден в YouTube Music" });
     }
@@ -467,10 +467,8 @@ app.delete("/api/playlists/:id", auth.requireUser, async (req, res) => {
 
 app.get("/api/playlists/:id", auth.requireUser, async (req, res) => {
   const id = Number(req.params.id);
-  // Свой плейлист — всегда; чужой — только открытый и владелец в друзьях.
-  const data =
-    (await db.getPlaylistTracks(req.user.id, id)) ??
-    (await db.getSharedPlaylistTracks(req.user.id, id));
+  // Владелец и участники — всегда; чужой открытый — если владелец в друзьях.
+  const data = await db.getPlaylistTracks(req.user.id, id);
   if (!data) return res.status(404).json({ error: "Плейлист не найден" });
   res.json(data);
 });
@@ -481,13 +479,67 @@ app.post("/api/playlists/:id/tracks", auth.requireUser, async (req, res) => {
     return res.status(400).json({ error: "Нужен объект track" });
   }
   const ok = await db.addPlaylistTrack(req.user.id, Number(req.params.id), trackId(track), track);
-  if (!ok) return res.status(404).json({ error: "Плейлист не найден" });
+  if (!ok) return res.status(403).json({ error: "Нет прав на добавление треков в этот плейлист" });
   res.status(201).json({ ok: true });
 });
 
 app.delete("/api/playlists/:id/tracks/:trackId", auth.requireUser, async (req, res) => {
-  const ok = await db.removePlaylistTrack(req.user.id, Number(req.params.id), req.params.trackId);
-  if (!ok) return res.status(404).json({ error: "Трек не найден в плейлисте" });
+  const result = await db.removePlaylistTrack(req.user.id, Number(req.params.id), req.params.trackId);
+  if (result === "forbidden") {
+    return res.status(403).json({ error: "Нет прав на удаление треков из этого плейлиста" });
+  }
+  if (result === "not_found") {
+    return res.status(404).json({ error: "Трек не найден в плейлисте" });
+  }
+  res.json({ ok: true });
+});
+
+// --- Совместные плейлисты: участники и их права (только владелец) ---
+
+app.get("/api/playlists/:id/members", auth.requireUser, async (req, res) => {
+  const members = await db.getPlaylistMembers(req.user.id, Number(req.params.id));
+  if (!members) return res.status(404).json({ error: "Плейлист не найден" });
+  res.json(members);
+});
+
+// Добавить друга участником (или обновить права существующего).
+app.post("/api/playlists/:id/members", auth.requireUser, async (req, res) => {
+  const userId = Number(req.body?.userId);
+  if (!userId) return res.status(400).json({ error: "Нужен userId участника" });
+  const rights = {
+    canAdd: Boolean(req.body?.canAdd ?? true),
+    canRemove: Boolean(req.body?.canRemove ?? false),
+  };
+  const ok = await db.addPlaylistMember(req.user.id, Number(req.params.id), userId, rights);
+  if (!ok) {
+    return res.status(404).json({ error: "Плейлист не найден или пользователь не у вас в друзьях" });
+  }
+  res.status(201).json({ ok: true });
+});
+
+// Редактирование прав участника.
+app.patch("/api/playlists/:id/members/:userId", auth.requireUser, async (req, res) => {
+  const rights = {
+    canAdd: Boolean(req.body?.canAdd),
+    canRemove: Boolean(req.body?.canRemove),
+  };
+  const ok = await db.updatePlaylistMember(
+    req.user.id,
+    Number(req.params.id),
+    Number(req.params.userId),
+    rights,
+  );
+  if (!ok) return res.status(404).json({ error: "Участник не найден" });
+  res.json({ ok: true });
+});
+
+app.delete("/api/playlists/:id/members/:userId", auth.requireUser, async (req, res) => {
+  const ok = await db.removePlaylistMember(
+    req.user.id,
+    Number(req.params.id),
+    Number(req.params.userId),
+  );
+  if (!ok) return res.status(404).json({ error: "Участник не найден" });
   res.json({ ok: true });
 });
 
@@ -567,6 +619,24 @@ app.post("/api/wave/event", auth.requireUser, async (req, res) => {
   }
   await db.addWaveEvent(req.user.id, canonicalId, action);
   res.json({ ok: true });
+});
+
+// Префетч волны: для текущего трека просчитывает следующий трек для всех
+// трёх исходов кнопки «Далее» и параллельно прогревает резолв потоков
+// (videoId + googlevideo URL в кэше downloader), чтобы по нажатию трек
+// стартовал мгновенно. Ничего не персистит.
+app.post("/api/wave/prefetch", auth.requireUser, async (req, res) => {
+  const { canonicalId } = req.body ?? {};
+  if (!canonicalId || typeof canonicalId !== "string"
+      || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(canonicalId)) {
+    return res.status(400).json({ error: "Нужен canonicalId текущего трека (UUID)" });
+  }
+  const result = await db.getWavePrefetch(req.user.id, canonicalId);
+  const tracks = [result.like, result.neutral, result.dislike].filter(Boolean);
+  await Promise.allSettled(
+    tracks.map((t) => resolveByQuery(`${t.title} ${t.artist}`, t.title, t.artist)),
+  );
+  res.json(result);
 });
 
 app.get("/api/friends", auth.requireUser, async (req, res) => {
@@ -687,7 +757,7 @@ app.post("/api/rooms/:id/clip", auth.requireUser, async (req, res) => {
   }
   try {
     const query = [track.title, track.artist].filter(Boolean).join(" - ");
-    const result = await downloadClipByQuery(query, track.title);
+    const result = await downloadClipByQuery(query, track.title, track.artist);
     if (!result) return res.status(404).json({ error: "Трек не найден в YouTube Music" });
     const rel = result.mp3Path.replace(/^media\//, "");
     res.json({ clipUrl: `/media/${rel.split("/").map(encodeURIComponent).join("/")}` });
