@@ -69,6 +69,7 @@ UNIQUE(title, artist_id, source).
 | password_hash | TEXT | bcrypt-хэш |
 | display_name | TEXT | отображаемое имя |
 | friend_code | TEXT UNIQUE | 8 hex-символов — код для добавления в друзья (добавлен ALTER'ом, для старых записей есть backfill) |
+| last_seen_at | TIMESTAMPTZ NULL | «был(а) в сети»: обновляется при WS-подключении/отключении мессенджера |
 | created_at | TIMESTAMPTZ | |
 
 ### `sessions`
@@ -139,6 +140,27 @@ PK (user_id, friend_id), CHECK(user_id <> friend_id). Хранение
 | listened_at | индекс (user_id, listened_at) — статистика «минуты за неделю» и топ исполнителей |
 
 По этой таблице считается мини-статистика профиля.
+
+### `messages` — личные сообщения (мессенджер)
+| Поле | Назначение |
+|---|---|
+| id BIGSERIAL PK | |
+| sender_id / recipient_id → users CASCADE | направленное сообщение |
+| kind TEXT | `text` / `track` / `playlist` / `room` (CHECK), default `text` |
+| body TEXT | текст (для kind=text; до 2000 символов — режется на сервере) |
+| payload JSONB | вложение: карточка трека (белый список полей) или `{id, name}` плейлиста/комнаты — id сервер резолвит и проверяет доступ до записи |
+| created_at TIMESTAMPTZ | default now() |
+| read_at TIMESTAMPTZ NULL | NULL = непрочитано; заполняется при открытии чата получателем |
+
+Индексы: `messages_pair_idx` (LEAST(sender_id, recipient_id),
+GREATEST(...), created_at) — история пары в обе стороны;
+частичный `messages_unread_idx` (recipient_id) WHERE read_at IS NULL —
+счётчики непрочитанных.
+
+Пишется только через WS-хендлер (`lib/chat.mjs`): там проверка дружбы,
+санитизация payload и резолв плейлиста/комнаты (`db.sharePlaylist` /
+`db.shareRoom` — при шаринге объект автоматически становится публичным).
+Чтение — REST (`/api/messages`, `/api/messages/:friendId`).
 
 ## 1.4. Игра «Угадай мелодию»
 
@@ -256,6 +278,7 @@ users ─┬─< sessions
        ├─< friend_requests      │    ↑ rooms.playlist_id   └─< playlist_members (>─ users)
        ├─< friendships          ├─< rooms ─< room_results (>─ users)
        ├─< listening_events     │
+       ├─< messages (>─ users)  │
        ├─< interactions >───────┼──> canonical_tracks >── artists_canon
        ├─< user_factors         │         ↑
        ├─< wave_events >────────┤         ├─< external_ids
@@ -273,7 +296,8 @@ item_factors_lfm / item_support / item_factors_proj >──┘
 
 | Технология | Версия | Где используется |
 |---|---|---|
-| Express | 5.2 | HTTP-роутинг (`server.mjs`, ~45 эндпоинтов) |
+| Express | 5.2 | HTTP-роутинг (`server.mjs`, ~48 эндпоинтов) |
+| ws | 8.23 | WebSocket-мессенджер на `/ws` (`lib/chat.mjs`) |
 | pg | 8.23 | драйвер PostgreSQL, пул соединений (`lib/db.mjs`) |
 | bcryptjs | 3.0 | хэширование паролей (`lib/auth.mjs`) |
 | cookie-parser | 1.4 | сессионные cookie |
@@ -347,8 +371,9 @@ DTO, event-bus навигации, утилиты). Импорты разреш�
 
 | Файл | Назначение |
 |---|---|
-| `db.mjs` | слой PostgreSQL: схема, карточки, лайки, плейлисты, друзья, комнаты, рекомендации, «Волна» (~1000 строк) |
+| `db.mjs` | слой PostgreSQL: схема, карточки, лайки, плейлисты, друзья, комнаты, сообщения, рекомендации, «Волна» (~1400 строк) |
 | `auth.mjs` | регистрация/вход/выход, middleware requireUser |
+| `chat.mjs` | WebSocket-мессенджер (`/ws`): авторизация по куке, send/read, presence, heartbeat |
 | `canon.mjs` | канонизация: нормализация, транслитерация, дедупликация треков/исполнителей |
 | `chart.mjs` | чарт главной: MusicBrainz + Deezer, кэширование в БД |
 | `covers.mjs` | обложки: Cover Art Archive → фолбэк Deezer |
@@ -365,10 +390,10 @@ DTO, event-bus навигации, утилиты). Импорты разреш�
 | `src/app/main.ts` | bootstrap: регистрация вьюх, подписки навигации, стартовая загрузка |
 | `src/app/router.ts` | переключение «вьюх» (`showView`/`isViewVisible`) |
 | `src/app/styles.css` | стили |
-| `src/pages/*` | 12 страниц: main, artist, album, likes, playlists, playlist, profile, friend, rooms, room, game, wave |
-| `src/widgets/*` | `header` (аккаунт + поиск), `player` (панель плеера: текст, лайк, скачивание, плейлисты) |
-| `src/features/*` | auth (+модалка), like-track, listen-tracker, lyrics-sync, search, shake-recs, wave-session, add-to-playlist, download-track, game-guess |
-| `src/entities/*` | API-клиенты и UI-срезы: track, artist, album, playlist, user, session, recommendation, wave, room |
+| `src/pages/*` | 14 страниц: main, artist, album, likes, playlists, playlist, profile, friend, rooms, room, game, wave, messenger, chat |
+| `src/widgets/*` | `header` (аккаунт + поиск + бейдж сообщений), `player` (панель плеера: текст, лайк, скачивание, плейлисты) |
+| `src/features/*` | auth (+модалка), like-track, listen-tracker, lyrics-sync, search, shake-recs, wave-session, add-to-playlist, download-track, game-guess, messenger (WS-клиент, presence, unread) |
+| `src/entities/*` | API-клиенты и UI-срезы: track, artist, album, playlist, user, session, recommendation, wave, room, message |
 | `src/shared/*` | `api/` (fetch-клиент, DTO), `lib/` (event-bus, navBus, формат, LRC-парсер, нормализация) |
 | `public/dist/` | результат сборки Vite (в образе — из стадии frontend-build) |
 
@@ -386,7 +411,7 @@ DTO, event-bus навигации, утилиты). Импорты разреш�
 
 | Файл | Назначение |
 |---|---|
-| `schema.sql` | вся схема (27 таблиц), идемпотентная |
+| `schema.sql` | вся схема (30 таблиц), идемпотентная |
 | `Dockerfile` | образ `db` с pgvector |
 
 ## Данные и медиа

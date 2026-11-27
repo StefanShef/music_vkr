@@ -93,6 +93,9 @@ CREATE TABLE IF NOT EXISTS playlist_members (
 ALTER TABLE users ADD COLUMN IF NOT EXISTS friend_code TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS users_friend_code_key ON users (friend_code);
 
+-- «Был(а) в сети»: обновляется при WS-подключении/отключении мессенджера.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ;
+
 -- Плейлист, которым пользователь поделился (виден друзьям в профиле).
 ALTER TABLE playlists ADD COLUMN IF NOT EXISTS is_public BOOLEAN NOT NULL DEFAULT false;
 
@@ -116,6 +119,26 @@ CREATE TABLE IF NOT EXISTS friendships (
   PRIMARY KEY (user_id, friend_id),
   CHECK (user_id <> friend_id)
 );
+
+-- --- Мессенджер (WebSocket) ---
+
+-- Личные сообщения между друзьями; беседа = пара (sender, recipient).
+-- kind: text (body), track/playlist/room (payload jsonb).
+CREATE TABLE IF NOT EXISTS messages (
+  id           BIGSERIAL PRIMARY KEY,
+  sender_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind         TEXT NOT NULL DEFAULT 'text'
+               CHECK (kind IN ('text','track','playlist','room')),
+  body         TEXT,
+  payload      JSONB,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  read_at      TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS messages_pair_idx ON messages
+  (LEAST(sender_id, recipient_id), GREATEST(sender_id, recipient_id), created_at);
+CREATE INDEX IF NOT EXISTS messages_unread_idx ON messages (recipient_id)
+  WHERE read_at IS NULL;
 
 -- События прослушивания: по ним считаются минуты за неделю и топ исполнителей.
 CREATE TABLE IF NOT EXISTS listening_events (

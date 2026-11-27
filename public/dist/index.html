@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Музыкальный агрегатор API</title>
-  <script type="module" crossorigin src="/assets/index-BNHtOCqC.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index-CrMDQA7k.css">
+  <script type="module" crossorigin src="/assets/index-uCCUpuha.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-BFP7dHi8.css">
 </head>
 <body>
   <header>
@@ -158,6 +158,7 @@
       <div class="friend-code-row">
         <span class="friend-code-label">Код:</span>
         <code id="friend-code" class="friend-code"></code>
+        <button id="friend-chat-btn" class="account-link">Написать</button>
       </div>
       <div id="friend-status" class="status hidden"></div>
       <div id="friend-stats" class="stats-row"></div>
@@ -207,6 +208,31 @@
         <button id="game-dontknow" class="share-btn">Не знаю</button>
       </div>
       <div class="game-hint">Пробел — остановить отрывок и угадывать</div>
+    </div>
+
+    <div id="messenger-view" class="hidden">
+      <button id="messenger-back-btn" class="back-btn">← Назад</button>
+      <h2 class="section-title">Сообщения</h2>
+      <div id="messenger-status" class="status hidden"></div>
+      <div id="conversations-list" class="playlists-list"></div>
+    </div>
+
+    <div id="chat-view" class="hidden">
+      <button id="chat-back-btn" class="back-btn">← К сообщениям</button>
+      <div class="chat-head">
+        <h2 id="chat-friend-name" class="section-title"></h2>
+        <span id="chat-online" class="chat-online"></span>
+      </div>
+      <div id="chat-status" class="status hidden"></div>
+      <div id="chat-messages" class="chat-messages"></div>
+      <div id="chat-attach" class="chat-attach hidden">
+        <div id="chat-attach-list" class="chat-attach-list"></div>
+      </div>
+      <div class="chat-input-row">
+        <button id="chat-attach-btn" class="icon-btn" title="Прикрепить трек, плейлист или комнату">📎</button>
+        <input id="chat-input" type="text" placeholder="Сообщение…" maxlength="2000" autocomplete="off" />
+        <button id="chat-send-btn" class="auth-btn">Отправить</button>
+      </div>
     </div>
   </main>
 

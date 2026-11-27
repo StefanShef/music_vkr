@@ -114,7 +114,7 @@ export interface ProfileStats {
   totalMinutes: number;
   likesCount: number;
   friendsCount: number;
-  topArtists: { artist: string; minutes: number }[];
+  topArtists: { artist: string; minutes: number; photo?: string | null }[];
 }
 
 export interface FriendEntry {
@@ -173,4 +173,35 @@ export interface RoomDetails {
 export interface RoomsList {
   mine: RoomSummary[];
   friends: RoomSummary[];
+}
+
+export type MessageKind = "text" | "track" | "playlist" | "room";
+
+export interface ChatMessage {
+  id: number | string;
+  senderId: number;
+  kind: MessageKind;
+  body?: string | null;
+  payload?: unknown;
+  createdAt: string;
+  readAt?: string | null;
+}
+
+/** Строка списка бесед (плоская, как отдаёт SQL). */
+export interface ConversationEntry {
+  friendId: number;
+  name: string;
+  friendCode: string;
+  lastSeenAt?: string | null;
+  lastKind?: MessageKind | null;
+  lastBody?: string | null;
+  lastPayload?: unknown;
+  lastAt?: string | null;
+  lastSenderId?: number | null;
+  unreadCount: number;
+}
+
+export interface MessagesOverview {
+  conversations: ConversationEntry[];
+  unreadTotal: number;
 }

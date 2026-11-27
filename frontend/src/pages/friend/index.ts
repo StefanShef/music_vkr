@@ -2,11 +2,15 @@ import { showView } from "../../app/router";
 import { userApi } from "../../entities/user/api";
 import { renderProfileData } from "../../entities/user/ui/profile-data";
 import { requireAuth } from "../../features/auth/model";
+import { navBus } from "../../shared/lib/nav";
 
 /** Страница друга: его статистика и публичные плейлисты. */
 
 const friendBackBtn = document.getElementById(
   "friend-back-btn",
+) as HTMLButtonElement;
+const friendChatBtn = document.getElementById(
+  "friend-chat-btn",
 ) as HTMLButtonElement;
 const friendNameEl = document.getElementById("friend-name") as HTMLElement;
 const friendCodeEl = document.getElementById("friend-code") as HTMLElement;
@@ -23,9 +27,13 @@ const friendPlaylists = document.getElementById(
   "friend-playlists",
 ) as HTMLElement;
 
+let currentFriendId: number | null = null;
+let currentFriendName = "";
+
 export async function openFriend(id: number): Promise<void> {
   if (!requireAuth()) return;
   showView("friend-view");
+  currentFriendId = id;
   friendStatus.classList.remove("hidden");
   friendStatus.textContent = "Загружаю…";
   friendStats.innerHTML = "";
@@ -35,6 +43,7 @@ export async function openFriend(id: number): Promise<void> {
   friendPlaylistsTitle.classList.add("hidden");
   try {
     const data = await userApi.getFriend(id);
+    currentFriendName = data.user.name;
     friendNameEl.textContent = data.user.name;
     friendCodeEl.textContent = `код: ${data.user.friendCode}`;
     friendStatus.classList.add("hidden");
@@ -52,4 +61,12 @@ export async function openFriend(id: number): Promise<void> {
 
 export function initFriendPage(): void {
   friendBackBtn.addEventListener("click", () => showView("profile-view"));
+  friendChatBtn.addEventListener("click", () => {
+    if (currentFriendId != null) {
+      navBus.emit("open-chat", {
+        id: currentFriendId,
+        name: currentFriendName,
+      });
+    }
+  });
 }

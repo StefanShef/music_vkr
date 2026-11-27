@@ -21,6 +21,7 @@
 
 import express from "express";
 import cookieParser from "cookie-parser";
+import http from "node:http";
 
 import { searchRecordings, releaseGroupTracklist } from "./lib/musicbrainz.mjs";
 import { findArtistDeezer, artistAlbumsDeezer, artistTopTracksDeezer, albumTracklistDeezer, searchTracksDeezer } from "./lib/deezer.mjs";
@@ -32,6 +33,7 @@ import { isDbEnabled, initSchema, saveTracks, getTracksBySource, setAudioPath } 
 import * as db from "./lib/db.mjs";
 import * as auth from "./lib/auth.mjs";
 import * as canon from "./lib/canon.mjs";
+import { initChat, notifyRead } from "./lib/chat.mjs";
 
 const PORT = Number(process.env.PORT) || 3000;
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1 час
@@ -545,11 +547,35 @@ app.delete("/api/playlists/:id/members/:userId", auth.requireUser, async (req, r
 
 // --- Социальный модуль: профиль, статистика, друзья ---
 
+// Фото любимых исполнителей профиля — из Deezer, с кэшем в памяти процесса.
+const artistPhotoCache = new Map(); // name -> photo | null
+
+async function artistPhoto(name) {
+  if (artistPhotoCache.has(name)) return artistPhotoCache.get(name);
+  let photo = null;
+  try {
+    photo = (await findArtistDeezer(name))?.photo ?? null;
+  } catch {
+    // Deezer недоступен — чип останется без фото.
+  }
+  artistPhotoCache.set(name, photo);
+  return photo;
+}
+
+async function withArtistPhotos(profile) {
+  const top = profile?.stats?.topArtists;
+  if (!top?.length) return profile;
+  profile.stats.topArtists = await Promise.all(
+    top.map(async (a) => ({ ...a, photo: await artistPhoto(a.artist) })),
+  );
+  return profile;
+}
+
 // Своя страница профиля: код дружбы, статистика, открытые плейлисты, друзья.
 app.get("/api/profile", auth.requireUser, async (req, res) => {
   const profile = await db.getOwnProfile(req.user.id);
   if (!profile) return res.status(404).json({ error: "Пользователь не найден" });
-  res.json(profile);
+  res.json(await withArtistPhotos(profile));
 });
 
 // Учёт прослушивания: фронт шлёт накопленные секунды воспроизведения.
@@ -694,7 +720,35 @@ app.delete("/api/friends/:friendId", auth.requireUser, async (req, res) => {
 app.get("/api/friends/:friendId", auth.requireUser, async (req, res) => {
   const profile = await db.getFriendProfile(req.user.id, Number(req.params.friendId));
   if (!profile) return res.status(403).json({ error: "Этот пользователь не у вас в друзьях" });
-  res.json(profile);
+  res.json(await withArtistPhotos(profile));
+});
+
+// --- Мессенджер: история и список бесед (отправка и push — через /ws) ---
+
+// Список бесед: по каждому другу последнее сообщение + непрочитанные.
+app.get("/api/messages", auth.requireUser, async (req, res) => {
+  const [conversations, unreadTotal] = await Promise.all([
+    db.getConversationList(req.user.id),
+    db.getUnreadTotal(req.user.id),
+  ]);
+  res.json({ conversations, unreadTotal });
+});
+
+// История переписки с другом (до `before` — для подгрузки старых).
+app.get("/api/messages/:friendId", auth.requireUser, async (req, res) => {
+  const friendId = Number(req.params.friendId);
+  if (!(await db.areFriends(req.user.id, friendId))) {
+    return res.status(403).json({ error: "Этот пользователь не у вас в друзьях" });
+  }
+  res.json(await db.getConversation(req.user.id, friendId));
+});
+
+// Отметить переписку прочитанной (REST-фолбэк; основной путь — WS read).
+app.post("/api/messages/:friendId/read", auth.requireUser, async (req, res) => {
+  const friendId = Number(req.params.friendId);
+  const updated = await db.markConversationRead(req.user.id, friendId);
+  notifyRead(req.user.id, friendId); // отправителю — «прочитано» по сокету
+  res.json({ ok: true, updated });
 });
 
 // «Поделиться плейлистом»: публичные плейлисты видны друзьям в профиле.
@@ -799,6 +853,8 @@ if (isDbEnabled()) {
   console.log("DATABASE_URL не задан — работа без БД (только внешние API)");
 }
 
-app.listen(PORT, () => {
+const server = http.createServer(app);
+initChat(server); // WebSocket-мессенджер на /ws
+server.listen(PORT, () => {
   console.log(`Сервер: http://localhost:${PORT}`);
 });

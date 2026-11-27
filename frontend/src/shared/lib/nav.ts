@@ -21,6 +21,8 @@ export interface NavEvents extends Record<string, unknown> {
   "open-friend": { id: number };
   "nav:rooms": void;
   "open-room": { id: number };
+  "nav:messenger": void;
+  "open-chat": { id: number; name: string };
   /** Запуск игры «Угадай мелодию» по данным комнаты. */
   "game:start": RoomDetails;
   /** Прервать текущую игру (переход на другую страницу). */

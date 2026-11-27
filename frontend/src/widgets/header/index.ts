@@ -3,6 +3,7 @@ import { logout } from "../../features/auth/model";
 import { initSearch } from "../../features/search/model";
 import type { SearchHandlers } from "../../features/search/model";
 import { openAuthModal } from "../../features/auth/ui/auth-modal";
+import { chatEvents } from "../../features/messenger/model";
 import { navBus } from "../../shared/lib/nav";
 
 /**
@@ -14,8 +15,19 @@ const accountEl = document.getElementById("account") as HTMLElement;
 const searchInput = document.getElementById("search-input") as HTMLInputElement;
 const suggestEl = document.getElementById("suggest") as HTMLElement;
 
+let msgBadge: HTMLElement | null = null;
+let lastUnread = 0;
+
+function updateMsgBadge(unread: number): void {
+  lastUnread = unread;
+  if (!msgBadge) return;
+  msgBadge.classList.toggle("hidden", unread <= 0);
+  msgBadge.textContent = unread > 99 ? "99+" : String(unread);
+}
+
 export function renderAccount(): void {
   accountEl.innerHTML = "";
+  msgBadge = null;
   const user = getCurrentUser();
   if (!user) {
     const btn = document.createElement("button");
@@ -47,6 +59,19 @@ export function renderAccount(): void {
     accountEl.appendChild(btn);
   }
 
+  // Мессенджер: ссылка с бейджем непрочитанных.
+  const msgBtn = document.createElement("button");
+  msgBtn.className = "account-link msg-link";
+  msgBtn.textContent = "Сообщения";
+  msgBadge = document.createElement("span");
+  msgBadge.className = "msg-badge hidden";
+  msgBtn.appendChild(msgBadge);
+  msgBtn.addEventListener("click", () =>
+    navBus.emit("nav:messenger", undefined),
+  );
+  accountEl.appendChild(msgBtn);
+  updateMsgBadge(lastUnread);
+
   const logoutBtn = document.createElement("button");
   logoutBtn.className = "account-link";
   logoutBtn.textContent = "Выйти";
@@ -58,4 +83,5 @@ export function initHeader(handlers: SearchHandlers): void {
   renderAccount();
   initSearch(searchInput, suggestEl, handlers);
   navBus.on("auth:changed", renderAccount);
+  chatEvents.on("unread", updateMsgBadge);
 }

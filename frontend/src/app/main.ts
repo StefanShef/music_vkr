@@ -2,6 +2,8 @@ import "./styles.css";
 
 import { initAuthModal } from "../features/auth/ui/auth-modal";
 import { refreshMe } from "../features/auth/model";
+import { getCurrentUser } from "../entities/session/model";
+import { startChat, stopChat } from "../features/messenger/model";
 import { navBus } from "../shared/lib/nav";
 import { initHeader } from "../widgets/header";
 import { initPlayer } from "../widgets/player";
@@ -27,6 +29,8 @@ import { initRoomsPage, openRooms } from "../pages/rooms";
 import { initRoomPage, openRoom } from "../pages/room";
 import { initGamePage } from "../pages/game";
 import { initWavePage, openWave } from "../pages/wave";
+import { initMessengerPage, openMessenger } from "../pages/messenger";
+import { initChatPage, openChat } from "../pages/chat";
 
 // Регистрация «страниц» роутера (id совпадают с index.html).
 const VIEW_IDS = [
@@ -42,6 +46,8 @@ const VIEW_IDS = [
   "room-view",
   "game-view",
   "wave-view",
+  "messenger-view",
+  "chat-view",
 ];
 for (const id of VIEW_IDS) {
   registerView(id, document.getElementById(id) as HTMLElement);
@@ -65,6 +71,8 @@ initRoomsPage();
 initRoomPage();
 initGamePage();
 initWavePage();
+initMessengerPage();
+initChatPage();
 
 // Навигация по событиям шины (эмитят виджеты, фичи и страницы).
 navBus.on("open-artist", ({ name }) => void openArtist(name));
@@ -80,8 +88,16 @@ navBus.on("nav:profile", () => void openProfile());
 navBus.on("open-friend", ({ id }) => void openFriend(id));
 navBus.on("nav:rooms", () => void openRooms());
 navBus.on("open-room", ({ id }) => void openRoom(id));
+navBus.on("nav:messenger", () => void openMessenger());
+navBus.on("open-chat", ({ id, name }) => void openChat(id, name));
 navBus.on("nav:main", () => showView("main-view"));
 // "recs:reload" обрабатывает страница main.
+
+// Мессенджер: realtime-подключение живёт, пока есть авторизованный пользователь.
+navBus.on("auth:changed", () => {
+  if (getCurrentUser()) startChat();
+  else stopChat();
+});
 
 // Первичная загрузка: треки сразу, рекомендации — после восстановления сессии.
 void loadTracks();

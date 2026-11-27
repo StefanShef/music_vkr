@@ -33,7 +33,16 @@ export function renderProfileData(data: ProfileData, els: ProfileDataEls): void 
     for (const a of stats.topArtists) {
       const chip = document.createElement("button");
       chip.className = "artist-chip";
-      chip.textContent = `${a.artist} · ${a.minutes} мин`;
+      if (a.photo) {
+        const img = document.createElement("img");
+        img.className = "artist-chip-photo";
+        img.src = a.photo;
+        img.alt = "";
+        chip.appendChild(img);
+      }
+      const label = document.createElement("span");
+      label.textContent = `${a.artist} · ${a.minutes} мин`;
+      chip.appendChild(label);
       chip.addEventListener("click", () =>
         navBus.emit("open-artist", { name: a.artist }),
       );
