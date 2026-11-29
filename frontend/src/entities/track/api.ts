@@ -51,6 +51,9 @@ export const trackApi = {
       track,
     }),
 
+  /** TrackId'ы скачанных треков (плейлист «Скачанное»). */
+  getDownloads: () => apiGet<{ trackIds: string[] }>("/api/downloads"),
+
   postListen: (track: Track, seconds: number) =>
     apiPost<{ ok: boolean }>("/api/listen", { track, seconds }),
 

@@ -1,6 +1,7 @@
 import { navBus } from "../../../shared/lib/nav";
 import { login, register } from "../model";
 import { loadLikedIds } from "../../like-track/model";
+import { loadDownloadedIds } from "../../download-track/model";
 
 /** Модалка входа/регистрации. Инициализируется один раз в app/main.ts. */
 
@@ -68,7 +69,7 @@ export function initAuthModal(): void {
         await login(email, password);
       }
       closeAuthModal();
-      await loadLikedIds();
+      await Promise.all([loadLikedIds(), loadDownloadedIds()]);
       navBus.emit("recs:reload", undefined);
       if (onSuccess) await onSuccess();
     } catch (err) {

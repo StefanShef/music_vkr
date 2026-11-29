@@ -8,8 +8,9 @@
 Режимы:
   python worker.py enrich-loop   — бесконечный poll (CMD в Docker)
   python worker.py enrich-once   — разобрать очередь и выйти (для тестов)
-  python worker.py train-loop    — фоновое переобучение ALS каждые 6 ч
-                                   (при росте взаимодействий на +10%)
+  python worker.py train-loop    — бутстрап датасета ListenBrainz при первом
+                                   запуске + переобучение ALS: проверка каждые
+                                   10 мин, запуск при росте взаимодействий
 
 Rate-limit: один воркер + пауза с джиттером между задачами (YouTube банит
 при агрессивном скачивании). Ошибки: backoff next_retry_at = now + 2^attempts
@@ -273,9 +274,10 @@ def main():
 
 # --- train-loop: фоновое переобучение ALS (recsys_spec.md §5.4) ---
 
-TRAIN_LOOP_EVERY_SEC = 6 * 3600
-TRAIN_GROWTH_TRIGGER = 1.1  # переобучаем, если взаимодействий стало +10%
+TRAIN_LOOP_EVERY_SEC = 600  # проверка каждые 10 минут
+TRAIN_GROWTH_TRIGGER = 1.0  # переобучаем при любом росте взаимодействий
 TRAIN_STATE_FILE = os.path.join(MEDIA_DIR, ".train_state.json")
+LB_DIR = os.environ.get("LB_DIR", "/data/datasets/listenbrainz")
 
 
 def interactions_size():
@@ -285,12 +287,39 @@ def interactions_size():
         return cur.fetchone()[0]
 
 
+def ensure_lb_data():
+    """Бутстрап при первом запуске: если внешних событий нет — скачиваем
+    дамп ListenBrainz (если его нет на диске) и импортируем через import_lb.py.
+    Повторный импорт не выполняется — иначе play_count удвоились бы."""
+    import glob
+
+    with psycopg.connect(DB_URL, autocommit=True) as conn, conn.cursor() as cur:
+        cur.execute("SELECT EXISTS (SELECT 1 FROM information_schema.tables"
+                    " WHERE table_name = 'external_interactions')")
+        if not cur.fetchone()[0]:
+            return
+        cur.execute("SELECT count(*) FROM external_interactions")
+        if cur.fetchone()[0] > 0:
+            return
+    if not glob.glob(os.path.join(LB_DIR, "**", "*.parquet"), recursive=True):
+        print("[train] датасет не найден — скачиваю дамп ListenBrainz", flush=True)
+        subprocess.run([sys.executable, "import_lb.py", "download"], check=True)
+    print("[train] импортирую ListenBrainz (import_lb.py)...", flush=True)
+    subprocess.run([sys.executable, "import_lb.py"], check=True)
+
+
 def train_loop():
-    """Раз в TRAIN_LOOP_EVERY_SEC запускает train.py all, если данные выросли."""
+    """Раз в TRAIN_LOOP_EVERY_SEC запускает train.py all, если данные выросли.
+    Запись факторов и выдачи в train.py атомарна (одна транзакция) — модель
+    доступна без простоя, пока идёт переобучение."""
     import json
 
+    bootstrapped = False
     while True:
         try:
+            if not bootstrapped:
+                ensure_lb_data()
+                bootstrapped = True
             size = interactions_size()
             last = 0
             if os.path.exists(TRAIN_STATE_FILE):

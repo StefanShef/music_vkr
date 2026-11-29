@@ -12,6 +12,7 @@
   docker compose run --rm worker python train.py all
 """
 
+import json
 import os
 import sys
 import time
@@ -106,33 +107,8 @@ def train_als(conn):
     model.fit(user_item, show_progress=True)  # implicit >= 0.7 принимает user-item матрицу
     log(f"[als] fit завершён за {(time.time() - t0) / 60:.1f} мин; пишем факторы в БД...")
 
-    with conn.cursor() as cur:
-        cur.execute("TRUNCATE item_factors_lfm")
-        batch = []
-        for cid, i in item_idx.items():
-            batch.append((cid, vec_literal(model.item_factors[i])))
-            if len(batch) >= 5000:
-                cur.executemany(
-                    "INSERT INTO item_factors_lfm (canonical_id, factor) VALUES (%s, %s::vector)",
-                    batch,
-                )
-                batch.clear()
-        if batch:
-            cur.executemany(
-                "INSERT INTO item_factors_lfm (canonical_id, factor) VALUES (%s, %s::vector)",
-                batch,
-            )
-        log(f"[als] item_factors_lfm: {len(item_idx)} записей")
-        cur.execute("TRUNCATE user_factors")
-        for uid, i in own_user_idx.items():
-            cur.execute(
-                """INSERT INTO user_factors (user_id, factor) VALUES (%s, %s::vector)
-                   ON CONFLICT (user_id) DO UPDATE SET factor = EXCLUDED.factor""",
-                (uid, vec_literal(model.user_factors[i])),
-            )
-    log("[als] факторы записаны")
-
-    # Поддержка треков (число слушателей) — фильтр вырожденных факторов.
+    # Поддержка треков (число слушателей) считается ДО свопа факторов —
+    # флаг supported выставляется в той же транзакции, что и новые факторы.
     with conn.cursor() as cur:
         cur.execute("TRUNCATE item_support")
         cur.execute(
@@ -145,8 +121,39 @@ def train_als(conn):
             ) t GROUP BY canonical_id
             """
         )
+
+    # Атомарный своп: TRUNCATE+COPY+user_factors+supported в ОДНОЙ транзакции.
+    # Читатели (kNN-выдача главной/волны) видят старую таблицу до COMMIT —
+    # модель работает без простоя, пока идёт переобучение. Частичный
+    # HNSW-индекс обновляется тем же коммитом.
+    with conn.transaction(), conn.cursor() as cur:
+        cur.execute("TRUNCATE item_factors_lfm")
+        # COPY вместо INSERT'ов — одна команда, без round-trip'ов на строку.
+        with cur.copy(
+            "COPY item_factors_lfm (canonical_id, factor) FROM STDIN"
+        ) as copy:
+            for cid, i in item_idx.items():
+                copy.write_row((cid, vec_literal(model.item_factors[i])))
+        log(f"[als] item_factors_lfm: {len(item_idx)} записей")
+        cur.execute("TRUNCATE user_factors")
+        for uid, i in own_user_idx.items():
+            cur.execute(
+                """INSERT INTO user_factors (user_id, factor) VALUES (%s, %s::vector)
+                   ON CONFLICT (user_id) DO UPDATE SET factor = EXCLUDED.factor""",
+                (uid, vec_literal(model.user_factors[i])),
+            )
+        # Флаг для частичного HNSW-индекса (kNN только по поддержанным).
+        cur.execute(
+            """
+            UPDATE item_factors_lfm l SET supported = (s.listeners >= 5)
+            FROM item_support s
+            WHERE s.canonical_id = l.canonical_id
+              AND l.supported <> (s.listeners >= 5)
+            """
+        )
         cur.execute("SELECT count(*) FROM item_support WHERE listeners >= 5")
         log(f"[als] item_support обновлён, треков с >=5 слушателями: {cur.fetchone()[0]}")
+    log("[als] факторы записаны")
 
 
 # --- Проекция контентных фичей в ALS-пространство ---
@@ -214,6 +221,19 @@ def train_projection(conn):
 
 # --- Сервинг top-N ---
 
+def parse_factor(s):
+    """pgvector-строка '[1,2,...]' -> numpy-вектор."""
+    return np.array([float(x) for x in str(s).strip("[]").split(",")])
+
+
+def cosine_sim(a, b):
+    na = np.linalg.norm(a)
+    nb = np.linalg.norm(b)
+    if na == 0 or nb == 0:
+        return 0.0
+    return float(a @ b / (na * nb))
+
+
 def serve_topn(conn):
     with conn.cursor() as cur:
         cur.execute("SELECT DISTINCT user_id FROM interactions WHERE weight > 0")
@@ -227,37 +247,88 @@ def serve_topn(conn):
             if row:
                 u = str(row[0])
             else:
-                # Cold start: среднее проекций понравившихся (спека §6).
+                # Cold start: среднее ALS-факторов понравившихся треков.
                 cur.execute(
                     """
-                    SELECT p.factor FROM interactions i
-                    JOIN item_factors_proj p ON p.canonical_id = i.canonical_id
+                    SELECT l.factor FROM interactions i
+                    JOIN item_factors_lfm l ON l.canonical_id = i.canonical_id
                     WHERE i.user_id = %s AND i.weight > 0
                     """,
                     (uid,),
                 )
-                factors = [
-                    np.array([float(x) for x in str(r[0]).strip("[]").split(",")])
-                    for r in cur.fetchall()
-                ]
+                factors = [parse_factor(r[0]) for r in cur.fetchall()]
                 if not factors:
                     continue
                 u = vec_literal(np.mean(factors, axis=0))
 
-            cur.execute("DELETE FROM recommendations WHERE user_id = %s", (uid,))
+            # Лайки пользователя — для обоснований («похоже на …»).
             cur.execute(
                 """
-                INSERT INTO recommendations (user_id, canonical_id, score)
-                SELECT %s, p.canonical_id, 1 - (p.factor <=> %s::vector)
-                FROM item_factors_proj p
-                WHERE p.canonical_id NOT IN (
+                SELECT l.factor, c.card->>'title', c.card->>'artist'
+                FROM interactions i
+                JOIN item_factors_lfm l ON l.canonical_id = i.canonical_id
+                JOIN canonical_tracks c ON c.canonical_id = i.canonical_id
+                WHERE i.user_id = %s AND i.weight > 0
+                ORDER BY i.weight DESC, i.ts DESC LIMIT 10
+                """,
+                (uid,),
+            )
+            likes = [(parse_factor(r[0]), r[1], r[2]) for r in cur.fetchall()]
+
+            # Пул — только реальные ALS-факторы с поддержкой >= 5 слушателей
+            # (отсев вырожденных). Берём с запасом, чтобы хватило после
+            # дедупликации по исполнителям.
+            cur.execute(
+                """
+                SELECT l.canonical_id, l.factor, a.primary_name,
+                       1 - (l.factor <=> %s::vector) AS score
+                FROM item_factors_lfm l
+                JOIN canonical_tracks c ON c.canonical_id = l.canonical_id
+                JOIN artists_canon a ON a.artist_id = c.artist_id
+                WHERE l.supported
+                  AND l.canonical_id NOT IN (
                   SELECT canonical_id FROM interactions WHERE user_id = %s
                 )
-                ORDER BY p.factor <=> %s::vector
+                ORDER BY l.factor <=> %s::vector
                 LIMIT %s
                 """,
-                (uid, u, uid, u, TOP_N),
+                (u, uid, u, TOP_N * 10),
             )
+            candidates = cur.fetchall()
+
+            # Не больше 2 треков на исполнителя (как в онлайн-встряхивании).
+            picked = []
+            artist_count = {}
+            for cid, factor, artist, score in candidates:
+                key = (artist or "").lower()
+                if artist_count.get(key, 0) >= 2:
+                    continue
+                artist_count[key] = artist_count.get(key, 0) + 1
+                picked.append((cid, factor, score))
+                if len(picked) >= TOP_N:
+                    break
+
+            # Своп выдачи в транзакции: читатели видят либо старый набор,
+            # либо новый — никогда пустоту между DELETE и INSERT.
+            with conn.transaction(), conn.cursor() as cur:
+                cur.execute("DELETE FROM recommendations WHERE user_id = %s", (uid,))
+                for cid, factor, score in picked:
+                    # Обоснование: ближайший по косинусу лайк пользователя.
+                    reason = None
+                    if likes:
+                        v = parse_factor(factor)
+                        best = max(likes, key=lambda lk: cosine_sim(v, lk[0]))
+                        reason = json.dumps(
+                            {"title": best[1], "artist": best[2]},
+                            ensure_ascii=False,
+                        )
+                    cur.execute(
+                        """
+                        INSERT INTO recommendations (user_id, canonical_id, score, reason)
+                        VALUES (%s, %s, %s, %s)
+                        """,
+                        (uid, cid, score, reason),
+                    )
         log(f"[topn] user {uid}: top-{TOP_N} записан")
 
 

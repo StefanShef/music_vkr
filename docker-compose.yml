@@ -14,6 +14,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    restart: unless-stopped
 
   app:
     build:
@@ -28,6 +29,7 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    restart: unless-stopped
 
   # Фоновый воркер рекомендательной системы: обогащение треков
   # (yt-dlp + essentia), обучение ALS/проекции, расчёт top-N.
@@ -47,5 +49,43 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Фоновое переобучение рекомендаций на образе воркера: при первом запуске
+  # сам скачивает дамп ListenBrainz и импортирует его, дальше — проверка
+  # каждые 10 мин: train.py all запускается при росте взаимодействий.
+  trainer:
+    image: test_api-worker   # тот же образ, что worker — пересборка не нужна
+    command: ["python", "worker.py", "train-loop"]
+    environment:
+      DATABASE_URL: postgres://music:music@db:5432/musicdb
+      MEDIA_DIR: /data/media   # .train_state.json переживает рестарты
+    volumes:
+      - ./media:/data/media
+      - ./recsys_worker:/worker   # код с хоста — правки без пересборки образа
+      - ./datasets:/data/datasets   # дамп ListenBrainz (скачивается при первом запуске)
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # pgAdmin 4 — полноценный веб-интерфейс для просмотра БД:
+  # http://localhost:8080 (вход: admin@example.com / pgadmin;
+  # подключение «musicdb» преднастроено, пароль БД: music).
+  pgadmin:
+    image: dpage/pgadmin4:8
+    ports:
+      - "8080:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@example.com
+      PGADMIN_DEFAULT_PASSWORD: pgadmin
+      PGADMIN_CONFIG_SERVER_MODE: "True"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+      # Преднастроенное подключение к db:5432/musicdb.
+      - ./db/pgadmin_servers.json:/pgadmin4/servers.json:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   pgdata:
+  pgadmin_data:

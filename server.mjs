@@ -346,6 +346,20 @@ app.post("/api/download", auth.requireUser, async (req, res) => {
   }
 });
 
+// TrackId'ы скачанных треков (плейлист «Скачанное») — для подсветки иконки.
+app.get("/api/downloads", auth.requireUser, async (req, res) => {
+  try {
+    const playlists = await db.getPlaylists(req.user.id);
+    const pl = playlists.find((p) => p.name === DOWNLOADED_PLAYLIST && p.isOwner);
+    if (!pl) return res.json({ trackIds: [] });
+    const detail = await db.getPlaylistTracks(req.user.id, pl.id);
+    res.json({ trackIds: detail.tracks.map((t) => t.trackId) });
+  } catch (err) {
+    console.error("/api/downloads:", err.message);
+    res.json({ trackIds: [] });
+  }
+});
+
 // --- Аккаунты: регистрация, вход, сессия в httpOnly-куке ---
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -446,6 +460,11 @@ app.post("/api/likes", auth.requireUser, async (req, res) => {
 
 app.delete("/api/likes/:trackId", auth.requireUser, async (req, res) => {
   await db.removeLike(req.user.id, req.params.trackId);
+  // recsys: снятие лайка обнуляет вес взаимодействия, иначе трек навсегда
+  // остаётся якорем «похоже на …» в рекомендациях.
+  await db.clearInteractionByTrackKey(req.user.id, req.params.trackId).catch((err) =>
+    console.error("recsys(unlike):", err.message),
+  );
   res.json({ ok: true });
 });
 

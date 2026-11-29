@@ -33,6 +33,8 @@ export interface NavEvents extends Record<string, unknown> {
   "auth:changed": void;
   /** Перезагрузить блок рекомендаций (логин/логаут). */
   "recs:reload": void;
+  /** Состав плейлистов изменился (например, скачан трек) — обновить страницу. */
+  "playlists:changed": void;
 }
 
 export const navBus = new Bus<NavEvents>();

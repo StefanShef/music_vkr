@@ -67,4 +67,10 @@ export function initPlaylistsPage(): void {
     const pl = await createPlaylistFlow();
     if (pl) void openPlaylists();
   });
+  // Скачан трек → плейлист «Скачанное» пополнился; если страница открыта —
+  // перезагружаем список (SPA сама не следит за такими изменениями).
+  navBus.on("playlists:changed", () => {
+    const view = document.getElementById("playlists-view");
+    if (view && !view.classList.contains("hidden")) void openPlaylists();
+  });
 }

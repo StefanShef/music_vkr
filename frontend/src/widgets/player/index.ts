@@ -29,7 +29,10 @@ import {
   totalOffset,
 } from "../../features/lyrics-sync/model";
 import { initPlaylistMenu } from "../../features/add-to-playlist/model";
-import { initDownloadButton } from "../../features/download-track/model";
+import {
+  initDownloadButton,
+  isDownloaded,
+} from "../../features/download-track/model";
 import {
   canGoPrev,
   isWaveActive,
@@ -109,9 +112,20 @@ function updateLikeBtn(): void {
   likeBtn.textContent = liked ? "♥" : "♡";
 }
 
+/** Подсветка иконки скачивания: жёлтая, если трек уже в «Скачанном». */
+function updateDownloadBtn(): void {
+  const done = currentTrack != null && isDownloaded(currentTrack);
+  downloadBtn.classList.toggle("downloaded", done);
+}
+
 /** Обновить сердечко снаружи (после загрузки likedIds). */
 export function refreshLikeBtn(): void {
   updateLikeBtn();
+}
+
+/** Обновить иконку скачивания снаружи (после загрузки downloadedIds). */
+export function refreshDownloadBtn(): void {
+  updateDownloadBtn();
 }
 
 function updateSyncLabel(): void {
@@ -176,6 +190,7 @@ function applyTrack(track: Track, srcOverride?: string): void {
   const prevTrack = currentTrack;
   currentTrack = track;
   updateLikeBtn();
+  updateDownloadBtn();
   playlistMenu.hide();
   void flushListen(prevTrack); // досчитываем предыдущий трек
   resetTracker();
@@ -402,6 +417,7 @@ export function initPlayer(): void {
       panelState.textContent = message;
     },
     getState: () => panelState.textContent ?? "",
+    onDownloaded: updateDownloadBtn,
   });
 
   // Клик вне выпадашки — закрыть её.

@@ -1,5 +1,7 @@
 import { getCurrentUser, setCurrentUser } from "../../entities/session/model";
 import { userApi } from "../../entities/user/api";
+import { resetLikedIds } from "../like-track/model";
+import { resetDownloadedIds } from "../download-track/model";
 import { navBus } from "../../shared/lib/nav";
 import type { User } from "../../shared/api/types";
 
@@ -29,6 +31,8 @@ export async function register(
 export async function logout(): Promise<void> {
   await userApi.logout().catch(() => {});
   setCurrentUser(null);
+  resetLikedIds();
+  resetDownloadedIds();
   navBus.emit("auth:changed", undefined);
   navBus.emit("recs:reload", undefined);
   navBus.emit("nav:main", undefined);

@@ -2,11 +2,13 @@ import "./styles.css";
 
 import { initAuthModal } from "../features/auth/ui/auth-modal";
 import { refreshMe } from "../features/auth/model";
+import { loadLikedIds } from "../features/like-track/model";
+import { loadDownloadedIds } from "../features/download-track/model";
 import { getCurrentUser } from "../entities/session/model";
 import { startChat, stopChat } from "../features/messenger/model";
 import { navBus } from "../shared/lib/nav";
 import { initHeader } from "../widgets/header";
-import { initPlayer } from "../widgets/player";
+import { initPlayer, refreshDownloadBtn, refreshLikeBtn } from "../widgets/player";
 import { registerView, showView } from "./router";
 import {
   getSearchHandlers,
@@ -99,6 +101,12 @@ navBus.on("auth:changed", () => {
   else stopChat();
 });
 
-// Первичная загрузка: треки сразу, рекомендации — после восстановления сессии.
+// Первичная загрузка: треки сразу, остальное — после восстановления сессии.
 void loadTracks();
-void refreshMe().then(() => loadRecommendations());
+void refreshMe().then(async () => {
+  // Лайки и скачанные нужны для подсветки ♥/↓ в панели плеера.
+  await Promise.all([loadLikedIds(), loadDownloadedIds()]);
+  refreshLikeBtn();
+  refreshDownloadBtn();
+  void loadRecommendations();
+});

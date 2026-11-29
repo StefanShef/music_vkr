@@ -1,11 +1,12 @@
 """
 Импорт ListenBrainz в canonical-слой (recsys_spec.md §5.4).
 
-Дамп свободный, регистрация не нужна. Подготовка:
-1. Скачать инкрементальные spark-дампы (parquet, ~250 МБ/день):
-   https://data.metabrainz.org/pub/musicbrainz/listenbrainz/incremental/
-2. Распаковать .tar в ./datasets/listenbrainz/
-3. docker compose run --rm worker python import_lb.py
+Дамп свободный, регистрация не нужна. Использование:
+  python import_lb.py            — если parquet-файлов нет, дамп скачивается
+                                   сам, затем выполняется импорт
+  python import_lb.py download   — только скачать дамп в LB_DIR
+Источник: https://data.metabrainz.org/pub/musicbrainz/listenbrainz/incremental/
+(полные дневные дампы — каталоги с суффиксом 000003, tar ~500 МБ).
 
 Логика: стриминг parquet через pyarrow (окно — последние DAYS дней),
 агрегация play_count по (user_id, запись) в памяти. Канонические записи
@@ -33,6 +34,50 @@ MAX_USER_PLAYS = 5000
 MAX_USERS = 100_000
 FLUSH_EVERY = 2_000_000
 BATCH_SIZE = 5_000  # батч вставки новых canonical-записей
+
+INDEX_URL = "https://data.metabrainz.org/pub/musicbrainz/listenbrainz/incremental/"
+
+
+def _fetch(url):
+    """GET url -> bytes (urllib, без лишних зависимостей)."""
+    import urllib.request
+
+    with urllib.request.urlopen(url, timeout=7200) as resp:
+        return resp.read()
+
+
+def download_dataset():
+    """Качает последний ПОЛНЫЙ инкрементальный spark-дамп и распаковывает
+    его в LB_DIR. Полные дневные дампы имеют суффикс -000003- (tar ~500 МБ);
+    каталоги с -000002- — пустышки (~20 КБ)."""
+    import hashlib
+    import re
+    import tarfile
+
+    html = _fetch(INDEX_URL).decode()
+    dirs = re.findall(r'href="(listenbrainz-dump-\d+-\d{8}-\d+-incremental)/"', html)
+    if not dirs:
+        raise RuntimeError("не удалось разобрать листинг дампов metabrainz")
+    ordered = sorted(set(dirs), key=lambda d: int(d.split("-")[2]), reverse=True)
+    full = [d for d in ordered if d.endswith("-000003-incremental")]
+    chosen = (full or ordered)[0]
+    tar_name = chosen.replace("listenbrainz-dump-", "listenbrainz-spark-dump-") + ".tar"
+    base = INDEX_URL + chosen + "/"
+    print(f"[lb] скачиваю {tar_name}...", flush=True)
+    data = _fetch(base + tar_name)
+    # Контроль целостности по sha256 из того же каталога.
+    sha = _fetch(base + tar_name + ".sha256").decode().split()[0]
+    if hashlib.sha256(data).hexdigest() != sha:
+        raise RuntimeError("sha256 не сошёлся — дамп повреждён, повторите позже")
+    os.makedirs(LB_DIR, exist_ok=True)
+    tar_path = os.path.join(LB_DIR, tar_name)
+    with open(tar_path, "wb") as f:
+        f.write(data)
+    print(f"[lb] скачано {len(data) // 2**20} МБ, распаковываю...", flush=True)
+    with tarfile.open(tar_path) as tar:
+        tar.extractall(LB_DIR, filter="data")  # защита от path traversal
+    os.remove(tar_path)
+    print("[lb] дамп готов", flush=True)
 
 COLUMNS = ["listened_at", "user_id", "artist_name", "recording_name", "recording_mbid"]
 
@@ -157,12 +202,10 @@ def to_epoch(value):
 
 
 def main():
-    if not os.path.isdir(LB_DIR):
-        print(f"Каталог {LB_DIR} не найден.", flush=True)
-        print("Скачайте инкрементальные spark-дампы ListenBrainz:", flush=True)
-        print("  https://data.metabrainz.org/pub/musicbrainz/listenbrainz/incremental/", flush=True)
-        print("и распакуйте .tar в datasets/listenbrainz/", flush=True)
-        sys.exit(1)
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "import"
+    if cmd == "download":
+        download_dataset()
+        return
 
     import glob
 
@@ -170,8 +213,12 @@ def main():
 
     files = glob.glob(os.path.join(LB_DIR, "**", "*.parquet"), recursive=True)
     if not files:
-        print(f"[lb] parquet-файлы не найдены в {LB_DIR}", flush=True)
-        sys.exit(1)
+        # Дампа на диске нет — скачиваем автоматически.
+        download_dataset()
+        files = glob.glob(os.path.join(LB_DIR, "**", "*.parquet"), recursive=True)
+        if not files:
+            print(f"[lb] parquet-файлы не найдены в {LB_DIR} после скачивания", flush=True)
+            sys.exit(1)
     print(f"[lb] файлов: {len(files)}", flush=True)
     dataset = ds.dataset(files, format="parquet")
     cutoff = (datetime.now(timezone.utc) - timedelta(days=DAYS)).timestamp()

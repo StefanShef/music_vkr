@@ -181,6 +181,12 @@ CREATE TABLE IF NOT EXISTS room_results (
 CREATE EXTENSION IF NOT EXISTS vector;
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
+-- kNN по HNSW: дефолтный ef_search=40 при 600k+ векторах с массовыми
+-- дублями факторов (вырожденные ALS-факторы холодных треков) находил
+-- слишком мало кандидатов — после фильтров выдача схлопывалась до 1 строки.
+-- 400 хватает с запасом, цена — микросекунды на запрос.
+ALTER DATABASE musicdb SET hnsw.ef_search = 400;
+
 -- Канонические артисты с алиасами (кириллица/транслит).
 CREATE TABLE IF NOT EXISTS artists_canon (
   artist_id    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -269,8 +275,14 @@ CREATE TABLE IF NOT EXISTS item_factors_lfm (
   canonical_id UUID PRIMARY KEY REFERENCES canonical_tracks(canonical_id) ON DELETE CASCADE,
   factor       vector(64) NOT NULL
 );
-CREATE INDEX IF NOT EXISTS item_factors_lfm_hnsw
-  ON item_factors_lfm USING hnsw (factor vector_cosine_ops);
+-- kNN идёт только по «поддержанным» трекам (item_support.listeners >= 5):
+-- это ~4% таблицы. Полный HNSW по 600k+ векторам с массой дублей
+-- (вырожденные факторы холодных треков) выдыхался на десятках кандидатов,
+-- поэтому индекс частичный, а запросы фильтруют WHERE l.supported.
+ALTER TABLE item_factors_lfm ADD COLUMN IF NOT EXISTS supported BOOLEAN NOT NULL DEFAULT false;
+DROP INDEX IF EXISTS item_factors_lfm_hnsw;
+CREATE INDEX IF NOT EXISTS item_factors_lfm_supported_hnsw
+  ON item_factors_lfm USING hnsw (factor vector_cosine_ops) WHERE supported;
 
 -- Поддержка трека: у скольких слушателей (наших + ListenBrainz) он есть.
 -- Обновляется офлайн-джобой train.py; нужна, чтобы отсеивать из выдачи

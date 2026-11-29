@@ -610,6 +610,12 @@ header {
   border-color: #ff5d7a;
 }
 
+/* Трек уже скачан (лежит в плейлисте «Скачанное»). */
+.icon-btn.downloaded {
+  color: #ffd97e;
+  border-color: #ffd97e;
+}
+
 .playlist-menu {
   position: absolute;
   right: 24px;
