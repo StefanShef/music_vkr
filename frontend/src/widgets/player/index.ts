@@ -1,3 +1,4 @@
+//frontend\src\widgets\player\index.ts
 import { getCurrentUser } from "../../entities/session/model";
 import { artistApi } from "../../entities/artist/api";
 import { trackApi } from "../../entities/track/api";
@@ -44,6 +45,7 @@ import {
 } from "../../features/wave-session/model";
 import { parseLrc } from "../../shared/lib/lrc";
 import type { LyricLine } from "../../shared/lib/lrc";
+import { formatGameTime } from "../../shared/lib/format";
 import { Bus } from "../../shared/lib/bus";
 import { navBus } from "../../shared/lib/nav";
 import type { Track } from "../../shared/api/types";
@@ -93,10 +95,220 @@ const wavePanelNeutral = document.getElementById(
 const wavePanelLike = document.getElementById(
   "wave-panel-like",
 ) as HTMLButtonElement;
+const seekbar = document.getElementById("seekbar") as HTMLElement;
+const seekBuffered = document.getElementById("seek-buffered") as HTMLElement;
+const seekPlayed = document.getElementById("seek-played") as HTMLElement;
+const seekHandle = document.getElementById("seek-handle") as HTMLElement;
+const seekCurrent = document.getElementById("seek-current") as HTMLElement;
+const seekTotal = document.getElementById("seek-total") as HTMLElement;
 
 let currentTrack: Track | null = null;
 let syncedLines: LyricLine[] = [];
 let lastTimeupdate: number | null = null;
+
+/**
+ * Поток /api/stream не знает свою длину (ffmpeg транскодирует на лету), поэтому
+ * масштаб линии берём из метаданных трека. При серверной перемотке (ffmpeg -ss)
+ * поток перезапускается с нуля — baseOffsetSec хранит, с какой секунды трека
+ * идёт текущий поток; показываемое время = baseOffsetSec + audio.currentTime.
+ */
+let baseOffsetSec = 0;
+let seekDragging = false;
+let seekDragFrac = 0;
+
+/** Длительность трека: из аудио, если известна, иначе из метаданных. */
+function getDurationSec(): number {
+  if (Number.isFinite(audio.duration) && audio.duration > 0) {
+    return audio.duration;
+  }
+  const ms = currentTrack?.durationMs;
+  return ms && ms > 0 ? ms / 1000 : NaN;
+}
+
+function displayTimeSec(): number {
+  return baseOffsetSec + audio.currentTime;
+}
+
+/** До какой секунды трека уже получен поток (доступно для перемотки). */
+function bufferedEndSec(): number {
+  const b = audio.buffered;
+  return b.length > 0 ? baseOffsetSec + b.end(b.length - 1) : baseOffsetSec;
+}
+
+function renderSeekbar(): void {
+  const dur = getDurationSec();
+  const played = seekDragging ? seekDragFrac * dur : displayTimeSec();
+  // Если длительность неизвестна — масштаб по самой дальней точке буфера.
+  const scale =
+    Number.isFinite(dur) && dur > 0
+      ? dur
+      : Math.max(displayTimeSec(), bufferedEndSec(), 1);
+  const playedPct = Math.min((played / scale) * 100, 100);
+  const bufferedPct = Math.min((bufferedEndSec() / scale) * 100, 100);
+  seekPlayed.style.width = `${playedPct}%`;
+  seekHandle.style.left = `${playedPct}%`;
+  seekBuffered.style.width = `${bufferedPct}%`;
+  seekCurrent.textContent = formatGameTime(played * 1000);
+  seekTotal.textContent =
+    Number.isFinite(dur) && dur > 0 ? formatGameTime(dur * 1000) : "—";
+  seekbar.setAttribute("aria-valuenow", String(Math.round(playedPct)));
+}
+
+function fracFromPointer(e: PointerEvent): number {
+  const rect = seekbar.getBoundingClientRect();
+  if (rect.width <= 0) return 0;
+  return Math.min(Math.max((e.clientX - rect.left) / rect.width, 0), 1);
+}
+
+/** Перемотка на долю трека: внутри буфера — мгновенно, дальше — через сервер. */
+function seekToFraction(frac: number): void {
+  if (!currentTrack) return;
+  const dur = getDurationSec();
+  if (!Number.isFinite(dur) || dur <= 0) return;
+  const target = Math.min(Math.max(frac, 0) * dur, dur - 0.5);
+  // 1) Цель в уже полученной части потока — перематывает сам браузер.
+  const s = audio.seekable;
+  for (let i = 0; i < s.length; i += 1) {
+    const start = baseOffsetSec + s.start(i);
+    const end = baseOffsetSec + s.end(i);
+    if (target >= start - 0.5 && target <= end) {
+      audio.currentTime = Math.max(
+        s.start(i),
+        Math.min(target - baseOffsetSec, s.end(i)),
+      );
+      return;
+    }
+  }
+  // 2) Цель за пределами полученного — перезапускаем стрим с ffmpeg -ss.
+  if (isWaveBlob) return; // blob волны полностью seekable, сюда не попадём
+  baseOffsetSec = target;
+  void downloadAndPlay(currentTrack, undefined, target);
+}
+
+/* --- Прогрессивная докачка потока через MediaSource (MSE) --- *
+ * Обычный <audio src=/api/stream> буферизует только небольшой запас вперёд.
+ * Здесь мы сами тянем поток fetch'ем и скармливаем чанки в SourceBuffer:
+ * буфер растёт, пока трек не докачается целиком — светлая полоса на линии
+ * доходит до конца, и вся полученная часть доступна для перемотки. */
+
+let mseAbort: AbortController | null = null;
+let mseObjectUrl: string | null = null;
+let isWaveBlob = false; // текущий src — готовый blob от «Волны»
+
+/** Остановить фоновую докачку (смена трека, закрытие панели). */
+function stopMse(): void {
+  mseAbort?.abort();
+  mseAbort = null;
+  if (mseObjectUrl) {
+    URL.revokeObjectURL(mseObjectUrl);
+    mseObjectUrl = null;
+  }
+}
+
+/**
+ * Проигрывание потока через MSE. Возвращает false, если MSE недоступен
+ * или поток упал — тогда вызывающий код откатывается на обычный src.
+ * При штатной отмене (смена трека) возвращает true: fallback не нужен.
+ */
+async function playViaMse(url: string): Promise<boolean> {
+  if (
+    typeof MediaSource === "undefined" ||
+    !MediaSource.isTypeSupported("audio/mpeg")
+  ) {
+    return false;
+  }
+  stopMse();
+  const ctrl = new AbortController();
+  mseAbort = ctrl;
+  const ms = new MediaSource();
+  mseObjectUrl = URL.createObjectURL(ms);
+  audio.src = mseObjectUrl;
+  try {
+    await new Promise<void>((resolve) => {
+      ms.addEventListener("sourceopen", () => resolve(), { once: true });
+    });
+    const sb = ms.addSourceBuffer("audio/mpeg");
+    const resp = await fetch(url, { signal: ctrl.signal });
+    if (!resp.ok || !resp.body) throw new Error(`HTTP ${resp.status}`);
+    const reader = resp.body.getReader();
+    const pending: Uint8Array[] = [];
+    let streamDone = false;
+    let started = false;
+    const pump = () => {
+      if (sb.updating) return;
+      const chunk = pending.shift();
+      if (chunk) {
+        try {
+          sb.appendBuffer(chunk as BufferSource);
+        } catch {
+          // Буфер переполнен (QuotaExceeded) — вернём чанк и повторим позже.
+          pending.unshift(chunk);
+          setTimeout(pump, 500);
+        }
+        return;
+      }
+      if (streamDone && ms.readyState === "open") {
+        try {
+          ms.endOfStream(); // после этого audio.duration станет точной
+        } catch {
+          /* уже закрыт */
+        }
+      }
+    };
+    sb.addEventListener("updateend", pump);
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) {
+        streamDone = true;
+        pump();
+        break;
+      }
+      if (value?.length) {
+        pending.push(value);
+        pump();
+      }
+      // Стартуем, как только накопилось чуть больше полусекунды звука.
+      if (
+        !started &&
+        audio.buffered.length > 0 &&
+        audio.buffered.end(audio.buffered.length - 1) > 0.5
+      ) {
+        started = true;
+        await audio.play();
+      }
+    }
+    if (!started) await audio.play(); // очень короткий трек
+    return true;
+  } catch (err) {
+    if (ctrl.signal.aborted) return true; // смена трека — это не ошибка
+    console.warn("MSE-стрим не удался, откат на обычный поток:", err);
+    stopMse();
+    return false;
+  }
+}
+
+async function downloadAndPlay(track: Track, srcOverride?: string, seekSec = 0): Promise<void> {
+  try {
+    // Потоковое воспроизведение: файл не скачивается. MSE докачивает трек
+    // до конца в фоне; Волна может передать готовый blob-URL (srcOverride)
+    // для мгновенного старта. seekSec>0 — серверная перемотка (ffmpeg -ss).
+    isWaveBlob = !!srcOverride;
+    let mseStarted = false;
+    if (srcOverride) {
+      stopMse();
+      audio.src = srcOverride;
+    } else {
+      const url = trackApi.streamUrl(track, seekSec);
+      mseStarted = await playViaMse(url);
+      if (!mseStarted) audio.src = url; // браузер без MSE — обычный поток
+    }
+    playBtn.disabled = false;
+    panelState.textContent = "";
+    if (!mseStarted) await audio.play();
+  } catch (err) {
+    panelState.textContent = `Аудио: ${err instanceof Error ? err.message : String(err)}`;
+  }
+}
 
 export function getCurrentTrack(): Track | null {
   return currentTrack;
@@ -109,7 +321,7 @@ export function pauseMainAudio(): void {
 function updateLikeBtn(): void {
   const liked = currentTrack != null && isLiked(currentTrack);
   likeBtn.classList.toggle("liked", liked);
-  likeBtn.textContent = liked ? "♥" : "♡";
+  likeBtn.innerHTML = liked ? ICON_HEART_FILLED : ICON_HEART_OUTLINE;
 }
 
 /** Подсветка иконки скачивания: жёлтая, если трек уже в «Скачанном». */
@@ -134,7 +346,7 @@ function updateSyncLabel(): void {
 
 function updateHighlight(): void {
   if (syncedLines.length === 0) return;
-  const active = activeLineIndex(syncedLines, audio.currentTime);
+  const active = activeLineIndex(syncedLines, displayTimeSec());
   lyricsEl
     .querySelectorAll("p.active")
     .forEach((p) => p.classList.remove("active"));
@@ -171,24 +383,12 @@ async function loadLyrics(track: Track): Promise<void> {
   }
 }
 
-async function downloadAndPlay(track: Track, srcOverride?: string): Promise<void> {
-  try {
-    // Потоковое воспроизведение: файл не скачивается, браузер играет
-    // MP3-поток по мере поступления (см. /api/stream). Волна может передать
-    // готовый blob-URL (srcOverride) для мгновенного старта.
-    audio.src = srcOverride ?? trackApi.streamUrl(track);
-    playBtn.disabled = false;
-    panelState.textContent = "";
-    await audio.play();
-  } catch (err) {
-    panelState.textContent = `Аудио: ${err instanceof Error ? err.message : String(err)}`;
-  }
-}
-
 /** Отрисовка и воспроизведение трека без смены контекста (очереди/волны). */
 function applyTrack(track: Track, srcOverride?: string): void {
   const prevTrack = currentTrack;
   currentTrack = track;
+  baseOffsetSec = 0; // новый трек — поток с самого начала
+  renderSeekbar();
   updateLikeBtn();
   updateDownloadBtn();
   playlistMenu.hide();
@@ -266,11 +466,18 @@ function playQueuePrev(): void {
 }
 
 /** Иконки и подсказки кнопки режима воспроизведения (одна кнопка-цикл). */
+const ICON_HEART_OUTLINE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>`;
+const ICON_HEART_FILLED = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`;
+const ICON_PLAY = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.14v14l11-7-11-7z"/></svg>`;
+const ICON_PAUSE = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>`;
+const ICON_MINIMIZE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="m14 10 7-7"/><path d="m3 21 7-7"/></svg>`;
+const ICON_EXPAND = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>`;
+
 const MODE_ICONS: Record<string, string> = {
-  off: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>',
-  one: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z"/></svg>',
-  shuffle: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>',
-  all: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>',
+  off: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>`,
+  one: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/><path d="M11 10h1v4"/></svg>`,
+  shuffle: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22"/><path d="m18 2 4 4-4 4"/><path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2"/><path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8"/><path d="m18 14 4 4-4 4"/></svg>`,
+  all: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>`,
 };
 const MODE_TITLES: Record<string, string> = {
   off: "Режим: без повтора",
@@ -310,10 +517,12 @@ export function initPlayer(): void {
     else audio.pause();
   });
   audio.addEventListener("play", () => {
-    playBtn.textContent = "⏸";
+    playBtn.innerHTML = ICON_PAUSE;
     playerEvents.emit("playing", undefined);
   });
-  audio.addEventListener("pause", () => (playBtn.textContent = "▶"));
+  audio.addEventListener("pause", () => {
+    playBtn.innerHTML = ICON_PLAY;
+  });
   // Ошибка загрузки/декодирования (битый поток, 502 от /api/stream):
   // сообщаем снаружи — «Волна» по этому событию пропускает трек.
   audio.addEventListener("error", () => {
@@ -340,6 +549,7 @@ export function initPlayer(): void {
   });
 
   audio.addEventListener("timeupdate", () => {
+    renderSeekbar();
     updateHighlight();
     if (!getCurrentUser() || !currentTrack) {
       lastTimeupdate = audio.currentTime;
@@ -348,6 +558,54 @@ export function initPlayer(): void {
     tickTimeupdate(lastTimeupdate, audio.currentTime);
     lastTimeupdate = audio.currentTime;
     if (shouldFlush()) void flushListen(currentTrack);
+  });
+
+  // Обновление шкалы буфера/позиции по событиям загрузки.
+  audio.addEventListener("progress", renderSeekbar);
+  audio.addEventListener("durationchange", renderSeekbar);
+  audio.addEventListener("loadedmetadata", renderSeekbar);
+  audio.addEventListener("emptied", renderSeekbar);
+
+  // Перетаскивание ползунка (pointer capture — работает и мышью, и тачем).
+  seekbar.addEventListener("pointerdown", (e) => {
+    if (!currentTrack) return;
+    seekDragging = true;
+    seekbar.classList.add("dragging");
+    seekbar.setPointerCapture(e.pointerId);
+    seekDragFrac = fracFromPointer(e);
+    renderSeekbar();
+  });
+  seekbar.addEventListener("pointermove", (e) => {
+    if (!seekDragging) return;
+    seekDragFrac = fracFromPointer(e);
+    renderSeekbar();
+  });
+  seekbar.addEventListener("pointerup", (e) => {
+    if (!seekDragging) return;
+    seekDragging = false;
+    seekbar.classList.remove("dragging");
+    seekToFraction(fracFromPointer(e));
+    renderSeekbar();
+  });
+  seekbar.addEventListener("pointercancel", () => {
+    seekDragging = false;
+    seekbar.classList.remove("dragging");
+    renderSeekbar();
+  });
+  // Клавиатура: стрелки ±5с, Home/End — в начало/конец.
+  seekbar.addEventListener("keydown", (e) => {
+    if (!currentTrack) return;
+    const dur = getDurationSec();
+    if (!Number.isFinite(dur) || dur <= 0) return;
+    let target: number | null = null;
+    if (e.key === "ArrowLeft") target = displayTimeSec() - 5;
+    else if (e.key === "ArrowRight") target = displayTimeSec() + 5;
+    else if (e.key === "Home") target = 0;
+    else if (e.key === "End") target = dur - 0.5;
+    if (target == null) return;
+    e.preventDefault();
+    seekToFraction(target / dur);
+    renderSeekbar();
   });
 
   audio.addEventListener("pause", () => void flushListen(currentTrack));
@@ -430,4 +688,62 @@ export function initPlayer(): void {
       playlistMenu.hide();
     }
   });
+
+  const toggleLyricsBtn = document.getElementById("toggle-lyrics-btn");
+  const minimizePanelBtn = document.getElementById("minimize-panel-btn");
+  const closePanelBtn = document.getElementById("close-panel-btn");
+
+  if (toggleLyricsBtn) {
+    toggleLyricsBtn.addEventListener("click", () => {
+      if (panel.classList.contains("minimized")) {
+        panel.classList.remove("minimized");
+        document.body.classList.remove("panel-is-minimized");
+        if (minimizePanelBtn) {
+          minimizePanelBtn.innerHTML = ICON_MINIMIZE;
+          minimizePanelBtn.title = "Свернуть панель плеера";
+        }
+      }
+      panel.classList.toggle("collapsed");
+      document.body.classList.toggle(
+        "panel-is-collapsed",
+        panel.classList.contains("collapsed"),
+      );
+    });
+  }
+
+  if (minimizePanelBtn) {
+    minimizePanelBtn.addEventListener("click", () => {
+      const minimized = panel.classList.toggle("minimized");
+      document.body.classList.toggle("panel-is-minimized", minimized);
+      minimizePanelBtn.innerHTML = minimized ? ICON_EXPAND : ICON_MINIMIZE;
+      minimizePanelBtn.title = minimized
+        ? "Развернуть панель плеера"
+        : "Свернуть панель плеера";
+    });
+  }
+
+  if (closePanelBtn) {
+    closePanelBtn.addEventListener("click", () => {
+      void flushListen(currentTrack);
+      resetTracker();
+      lastTimeupdate = null;
+      currentTrack = null;
+
+      stopMse();
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+      playBtn.innerHTML = ICON_PLAY;
+
+      playlistMenu.hide();
+      panel.classList.add("hidden");
+      panel.classList.remove("minimized", "collapsed");
+      document.body.classList.remove("panel-is-collapsed", "panel-is-minimized");
+
+      if (minimizePanelBtn) {
+        minimizePanelBtn.innerHTML = ICON_MINIMIZE;
+        minimizePanelBtn.title = "Свернуть панель плеера";
+      }
+    });
+  }
 }

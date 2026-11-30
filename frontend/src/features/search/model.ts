@@ -10,6 +10,8 @@ export interface SearchHandlers {
   onStart: (query: string) => void;
   onResults: (query: string, tracks: Track[]) => void;
   onError: (message: string) => void;
+  /** Клик по конкретной подсказке — сразу играем этот трек, без поиска. */
+  onPick: (track: Track) => void;
 }
 
 export function initSearch(
@@ -35,11 +37,17 @@ export function initSearch(
       const el = document.createElement("div");
       el.className = "suggest-item";
       el.textContent = `${item.title} — ${item.artist}`;
-      // mousedown, а не click: срабатывает до blur у input
+      // mousedown, а не click: срабатывает до blur у input.
+      // Клик по конкретной подсказке — сразу воспроизводим этот трек.
       el.addEventListener("mousedown", () => {
-        input.value = item.title;
+        input.value = `${item.title} — ${item.artist}`;
         hideSuggest();
-        void runSearch(item.title);
+        handlers.onPick({
+          title: item.title,
+          artist: item.artist,
+          durationMs: item.durationMs ?? null,
+          coverUrl: item.coverUrl ?? null,
+        });
       });
       suggestBox.appendChild(el);
     }

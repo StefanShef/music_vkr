@@ -32,6 +32,40 @@ const friendRoomsList = document.getElementById(
   "friend-rooms-list",
 ) as HTMLElement;
 
+const ICON_CLOSE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`;
+const ICON_SHARE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98"/><path d="m15.41 6.51-6.82 3.98"/></svg>`;
+const ICON_PUBLIC = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>`;
+
+function formatTracksCount(count: number): string {
+  const n = Math.abs(count) % 100;
+  const n1 = n % 10;
+  if (n > 10 && n < 20) return `${count} треков`;
+  if (n1 > 1 && n1 < 5) return `${count} трека`;
+  if (n1 === 1) return `${count} трек`;
+  return `${count} треков`;
+}
+
+function updateRoomShareBtn(btn: HTMLButtonElement, isPublic: boolean): void {
+  btn.classList.toggle("shared", isPublic);
+  btn.innerHTML = isPublic
+    ? `${ICON_PUBLIC}<span>Публичная</span>`
+    : `${ICON_SHARE}<span>Поделиться</span>`;
+  btn.title = isPublic
+    ? "Нажмите, чтобы сделать комнату приватной"
+    : "Открыть комнату для друзей";
+}
+
+/** Статичная мини-«волна» для карточки комнаты (детерминированный узор). */
+function buildCardWave(container: HTMLElement): void {
+  for (let i = 0; i < 18; i += 1) {
+    const bar = document.createElement("span");
+    bar.className = "wf-bar";
+    const h = 14 + Math.round(40 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * 0.6)));
+    bar.style.height = `${h}%`;
+    container.appendChild(bar);
+  }
+}
+
 function renderRoomRows(
   container: HTMLElement,
   rooms: RoomSummary[],
@@ -39,28 +73,49 @@ function renderRoomRows(
 ): void {
   container.innerHTML = "";
   for (const room of rooms) {
-    const row = document.createElement("div");
-    row.className = "playlist-row";
-    const owner = mine ? "" : ` · ${room.ownerName}`;
-    row.innerHTML = `<span class="playlist-name">${room.name}</span><span class="playlist-count">${room.playlistName} · ${room.trackCount} треков${owner}</span>`;
-    row.addEventListener("click", () =>
+    const card = document.createElement("div");
+    card.className = "room-card";
+    card.innerHTML = `
+      <div class="room-card-top">
+        <span class="room-card-badge">Квиз</span>
+        ${mine ? "" : `<span class="room-card-owner"></span>`}
+      </div>
+      <div class="room-card-wave"></div>
+      <div class="room-card-title"></div>
+      <div class="room-card-meta">${room.playlistName} · ${formatTracksCount(room.trackCount)}</div>
+      <button class="room-card-play">Играть</button>`;
+    card.querySelector(".room-card-title")!.textContent = room.name;
+    const ownerEl = card.querySelector(".room-card-owner");
+    if (ownerEl) ownerEl.textContent = room.ownerName ?? "";
+    buildCardWave(card.querySelector(".room-card-wave") as HTMLElement);
+    card.addEventListener("click", () =>
       navBus.emit("open-room", { id: room.id }),
     );
     if (mine) {
+      const actions = document.createElement("div");
+      actions.className = "room-card-actions";
+
       const share = document.createElement("button");
-      share.className = `share-btn room-share${room.isPublic ? " shared" : ""}`;
-      share.textContent = room.isPublic ? "Публичная ✓" : "Поделиться";
+      share.className = "share-btn room-share btn-with-icon";
+      updateRoomShareBtn(share, Boolean(room.isPublic));
       share.addEventListener("click", async (e) => {
         e.stopPropagation();
-        if (room.isPublic) return;
-        await roomApi.setPublic(room.id, true).catch(() => {});
-        share.textContent = "Публичная ✓";
-        share.classList.add("shared");
-        room.isPublic = true;
+        const next = !room.isPublic;
+        share.disabled = true;
+        try {
+          await roomApi.setPublic(room.id, next);
+          room.isPublic = next;
+          updateRoomShareBtn(share, next);
+        } catch {
+          // оставляем текущее состояние при ошибке
+        } finally {
+          share.disabled = false;
+        }
       });
+
       const del = document.createElement("button");
       del.className = "playlist-del";
-      del.textContent = "✕";
+      del.innerHTML = ICON_CLOSE;
       del.title = "Удалить комнату";
       del.addEventListener("click", async (e) => {
         e.stopPropagation();
@@ -68,9 +123,10 @@ function renderRoomRows(
         await roomApi.remove(room.id).catch(() => {});
         void openRooms();
       });
-      row.append(share, del);
+      actions.append(share, del);
+      card.appendChild(actions);
     }
-    container.appendChild(row);
+    container.appendChild(card);
   }
 }
 
@@ -85,7 +141,6 @@ export async function openRooms(): Promise<void> {
   myRoomsList.innerHTML = "";
   friendRoomsList.innerHTML = "";
 
-  // Плейлисты для выбора при создании.
   const playlists = await playlistApi.list().catch(() => []);
   roomPlaylistSelect.innerHTML = "";
   for (const pl of playlists) {

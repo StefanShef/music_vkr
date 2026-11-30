@@ -53,6 +53,21 @@ const memberError = document.getElementById(
 
 let currentPlaylistId: number | null = null;
 
+const ICON_CLOSE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`;
+const ICON_SHARE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98"/><path d="m15.41 6.51-6.82 3.98"/></svg>`;
+const ICON_PUBLIC = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>`;
+
+function renderPlaylistShareBtn(isPublic: boolean): void {
+  playlistShareBtn.classList.add("btn-with-icon");
+  playlistShareBtn.classList.toggle("shared", isPublic);
+  playlistShareBtn.innerHTML = isPublic
+    ? `${ICON_PUBLIC}<span>Публичный</span>`
+    : `${ICON_SHARE}<span>Поделиться</span>`;
+  playlistShareBtn.title = isPublic
+    ? "Нажмите, чтобы сделать плейлист приватным"
+    : "Открыть доступ друзьям";
+}
+
 /** Строка трека: номер, название, исполнитель, длительность. */
 function buildTrackRow(
   row: PlaylistTrackRow,
@@ -68,7 +83,6 @@ function buildTrackRow(
     <span class="track-album" title="${row.track.artist}">${row.track.artist}</span>
     <span class="track-dur">${formatDuration(row.track.durationMs)}</span>`;
   el.addEventListener("click", () =>
-    // Очередь плеера — весь плейлист, навигация ‹ › идёт по нему.
     selectTrack(row.track, { queue, queueIndex: index, queueLabel }),
   );
   return el;
@@ -88,14 +102,23 @@ export async function openPlaylist(id: number): Promise<void> {
     playlistStatus.classList.add("hidden");
 
     const isOwner = pl.role === "owner";
-    // «Поделиться» (публичность для друзей) доступна только владельцу.
     playlistShareBtn.classList.toggle("hidden", !isOwner);
     if (isOwner) {
-      playlistShareBtn.textContent = pl.isPublic ? "Публичный ✓" : "Поделиться";
+      let isPublic = Boolean(pl.isPublic);
+      renderPlaylistShareBtn(isPublic);
       playlistShareBtn.onclick = async () => {
-        if (pl.isPublic) return;
-        await playlistApi.setPublic(pl.id, true).catch(() => {});
-        playlistShareBtn.textContent = "Публичный ✓";
+        const next = !isPublic;
+        playlistShareBtn.disabled = true;
+        try {
+          await playlistApi.setPublic(pl.id, next);
+          isPublic = next;
+          pl.isPublic = next;
+          renderPlaylistShareBtn(isPublic);
+        } catch {
+          // оставляем текущее состояние при ошибке сети
+        } finally {
+          playlistShareBtn.disabled = false;
+        }
       };
     }
 
@@ -109,7 +132,7 @@ export async function openPlaylist(id: number): Promise<void> {
         if (pl.canRemove) {
           const del = document.createElement("button");
           del.className = "track-del";
-          del.textContent = "✕";
+          del.innerHTML = ICON_CLOSE;
           del.title = "Убрать из плейлиста";
           del.addEventListener("click", async (e) => {
             e.stopPropagation();
@@ -122,7 +145,6 @@ export async function openPlaylist(id: number): Promise<void> {
       });
     }
 
-    // Совместный плейлист: управление участниками — только владельцу.
     if (isOwner) {
       membersBlock.classList.remove("hidden");
       void loadMembers(pl.id);
@@ -195,7 +217,7 @@ function buildRightCheckbox(
     try {
       await onChange(box.checked);
     } catch {
-      box.checked = !box.checked; // откат при ошибке
+      box.checked = !box.checked;
     } finally {
       box.disabled = false;
     }
@@ -236,7 +258,7 @@ function renderMembers(playlistId: number, members: PlaylistMember[]): void {
     );
     const del = document.createElement("button");
     del.className = "playlist-del";
-    del.textContent = "✕";
+    del.innerHTML = ICON_CLOSE;
     del.title = "Убрать участника";
     del.addEventListener("click", async () => {
       await playlistApi.removeMember(playlistId, m.userId).catch(() => {});
