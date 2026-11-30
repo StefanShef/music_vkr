@@ -17,6 +17,17 @@ const newPlaylistBtn = document.getElementById(
   "new-playlist-btn",
 ) as HTMLButtonElement;
 
+const ICON_CLOSE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`;
+
+function formatTracksCount(count: number): string {
+  const n = Math.abs(count) % 100;
+  const n1 = n % 10;
+  if (n > 10 && n < 20) return `${count} треков`;
+  if (n1 > 1 && n1 < 5) return `${count} трека`;
+  if (n1 === 1) return `${count} трек`;
+  return `${count} треков`;
+}
+
 export async function openPlaylists(): Promise<void> {
   if (!requireAuth()) return;
   showView("playlists-view");
@@ -33,9 +44,10 @@ export async function openPlaylists(): Promise<void> {
     for (const pl of rows) {
       const row = document.createElement("div");
       row.className = "playlist-row";
+      const tracksLabel = formatTracksCount(pl.trackCount);
       const meta = pl.isOwner === false
-        ? `${pl.trackCount} треков · от ${pl.ownerName}`
-        : `${pl.trackCount} треков${pl.isPublic ? " · публичный" : ""}`;
+        ? `${tracksLabel} · от ${pl.ownerName}`
+        : `${tracksLabel}${pl.isPublic ? " · публичный" : ""}`;
       row.innerHTML = `<span class="playlist-name">${pl.name}</span><span class="playlist-count">${meta}</span>`;
       row.addEventListener("click", () =>
         navBus.emit("open-playlist", { id: pl.id }),
@@ -44,7 +56,7 @@ export async function openPlaylists(): Promise<void> {
       if (pl.isOwner !== false) {
         const del = document.createElement("button");
         del.className = "playlist-del";
-        del.textContent = "✕";
+        del.innerHTML = ICON_CLOSE;
         del.title = "Удалить плейлист";
         del.addEventListener("click", async (e) => {
           e.stopPropagation();

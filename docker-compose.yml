@@ -34,6 +34,7 @@ services:
   # Фоновый воркер рекомендательной системы: обогащение треков
   # (yt-dlp + essentia), обучение ALS/проекции, расчёт top-N.
   worker:
+    image: test_api-worker
     build:
       context: ./recsys_worker
       network: host   # сборка: pip через сеть хоста

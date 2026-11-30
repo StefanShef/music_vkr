@@ -32,6 +32,29 @@ const friendRoomsList = document.getElementById(
   "friend-rooms-list",
 ) as HTMLElement;
 
+const ICON_CLOSE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`;
+const ICON_SHARE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98"/><path d="m15.41 6.51-6.82 3.98"/></svg>`;
+const ICON_PUBLIC = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>`;
+
+function formatTracksCount(count: number): string {
+  const n = Math.abs(count) % 100;
+  const n1 = n % 10;
+  if (n > 10 && n < 20) return `${count} треков`;
+  if (n1 > 1 && n1 < 5) return `${count} трека`;
+  if (n1 === 1) return `${count} трек`;
+  return `${count} треков`;
+}
+
+function updateRoomShareBtn(btn: HTMLButtonElement, isPublic: boolean): void {
+  btn.classList.toggle("shared", isPublic);
+  btn.innerHTML = isPublic
+    ? `${ICON_PUBLIC}<span>Публичная</span>`
+    : `${ICON_SHARE}<span>Поделиться</span>`;
+  btn.title = isPublic
+    ? "Нажмите, чтобы сделать комнату приватной"
+    : "Открыть комнату для друзей";
+}
+
 function renderRoomRows(
   container: HTMLElement,
   rooms: RoomSummary[],
@@ -42,25 +65,32 @@ function renderRoomRows(
     const row = document.createElement("div");
     row.className = "playlist-row";
     const owner = mine ? "" : ` · ${room.ownerName}`;
-    row.innerHTML = `<span class="playlist-name">${room.name}</span><span class="playlist-count">${room.playlistName} · ${room.trackCount} треков${owner}</span>`;
+    row.innerHTML = `<span class="playlist-name">${room.name}</span><span class="playlist-count">${room.playlistName} · ${formatTracksCount(room.trackCount)}${owner}</span>`;
     row.addEventListener("click", () =>
       navBus.emit("open-room", { id: room.id }),
     );
     if (mine) {
       const share = document.createElement("button");
-      share.className = `share-btn room-share${room.isPublic ? " shared" : ""}`;
-      share.textContent = room.isPublic ? "Публичная ✓" : "Поделиться";
+      share.className = "share-btn room-share btn-with-icon";
+      updateRoomShareBtn(share, Boolean(room.isPublic));
       share.addEventListener("click", async (e) => {
         e.stopPropagation();
-        if (room.isPublic) return;
-        await roomApi.setPublic(room.id, true).catch(() => {});
-        share.textContent = "Публичная ✓";
-        share.classList.add("shared");
-        room.isPublic = true;
+        const next = !room.isPublic;
+        share.disabled = true;
+        try {
+          await roomApi.setPublic(room.id, next);
+          room.isPublic = next;
+          updateRoomShareBtn(share, next);
+        } catch {
+          // оставляем текущее состояние при ошибке
+        } finally {
+          share.disabled = false;
+        }
       });
+
       const del = document.createElement("button");
       del.className = "playlist-del";
-      del.textContent = "✕";
+      del.innerHTML = ICON_CLOSE;
       del.title = "Удалить комнату";
       del.addEventListener("click", async (e) => {
         e.stopPropagation();
@@ -85,7 +115,6 @@ export async function openRooms(): Promise<void> {
   myRoomsList.innerHTML = "";
   friendRoomsList.innerHTML = "";
 
-  // Плейлисты для выбора при создании.
   const playlists = await playlistApi.list().catch(() => []);
   roomPlaylistSelect.innerHTML = "";
   for (const pl of playlists) {

@@ -1,3 +1,4 @@
+//
 import { showView } from "../../app/router";
 import { userApi } from "../../entities/user/api";
 import { renderProfileData } from "../../entities/user/ui/profile-data";

@@ -3,32 +3,76 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Музыкальный агрегатор API</title>
+  <title>TuneRoom — музыка, друзья и викторины</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%234f7cff'/%3E%3Cstop offset='55%25' stop-color='%239b5cff'/%3E%3Cstop offset='100%25' stop-color='%23ec4899'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M16 36v-4a16 16 0 0 1 32 0v4' fill='none' stroke='%23ffffff' stroke-width='4.5' stroke-linecap='round'/%3E%3Crect x='12' y='33' width='9' height='16' rx='4.5' fill='%23ffffff'/%3E%3Crect x='43' y='33' width='9' height='16' rx='4.5' fill='%23ffffff'/%3E%3Cpath d='M26 39v5M32 35v13M38 39v5' stroke='%23ffffff' stroke-width='3' stroke-linecap='round' opacity='0.9'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@700;800&display=swap" rel="stylesheet">
 </head>
 <body>
   <header>
-    <h1>Музыкальный агрегатор</h1>
-    <p class="hint">
-      Треки и исполнители — Deezer · Тексты — LRCLIB · Аудио — YouTube
-    </p>
+    <div class="header-top">
+      <div class="logo-area">
+        <h1 id="home-btn" class="brand-logo" title="На главную">
+          <span class="brand-emblem" aria-hidden="true">
+            <svg viewBox="0 0 64 64" fill="none">
+              <defs>
+                <linearGradient id="hp-band" x1="10" y1="8" x2="54" y2="36" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#ffffff"/>
+                  <stop offset="55%" stop-color="#c8d4ff"/>
+                  <stop offset="100%" stop-color="#8da6ff"/>
+                </linearGradient>
+                <linearGradient id="hp-cup" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#f472b6"/>
+                  <stop offset="50%" stop-color="#a855f7"/>
+                  <stop offset="100%" stop-color="#4f7cff"/>
+                </linearGradient>
+              </defs>
+              <path d="M13 36v-4c0-10.5 8.5-19 19-19s19 8.5 19 19v4" stroke="url(#hp-band)" stroke-width="5.2" stroke-linecap="round"/>
+              <path d="M18 29c0-7.7 6.3-14 14-14s14 6.3 14 14" stroke="#ffffff" stroke-opacity="0.35" stroke-width="1.5" stroke-linecap="round"/>
+              <rect x="8" y="30" width="11" height="20" rx="5.5" fill="url(#hp-cup)"/>
+              <rect x="11" y="34" width="4" height="12" rx="2" fill="#ffffff" fill-opacity="0.35"/>
+              <rect x="45" y="30" width="11" height="20" rx="5.5" fill="url(#hp-cup)"/>
+              <rect x="49" y="34" width="4" height="12" rx="2" fill="#ffffff" fill-opacity="0.35"/>
+              <path d="M26 42v6M32 37v16M38 40v10" stroke="#7ec3e2" stroke-width="2.6" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <span class="brand-wordmark">
+            <span class="brand-name">Tune<span class="brand-accent">Room</span></span>
+          </span>
+        </h1>
+        <p class="hint">
+          Треки и исполнители — Deezer · Тексты — LRCLIB · Аудио — YouTube
+        </p>
+      </div>
+      <div id="account" class="account"></div>
+    </div>
     <div class="search-wrap">
+      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+      </svg>
       <input
         id="search-input"
         type="text"
-        placeholder="Поиск трека по названию…"
+        placeholder="Поиск трека или исполнителя…"
         autocomplete="off"
       />
       <div id="suggest" class="suggest hidden"></div>
     </div>
-    <div id="account" class="account"></div>
   </header>
 
   <main>
     <div id="main-view">
       <div id="status" class="status">Загружаю треки…</div>
+      <div id="trending-marquee" class="trending-marquee hidden" aria-label="Популярные треки сейчас"></div>
       <div id="recs-head" class="playlists-head hidden">
         <h2 id="recs-title" class="section-title">Рекомендации для вас</h2>
-        <button id="recs-shake-btn" class="auth-btn">Встряхнуть 🎲</button>
+        <button id="recs-shake-btn" class="auth-btn btn-with-icon">
+          <span>Встряхнуть</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="12" height="12" x="2" y="10" rx="2" ry="2"/><path d="m17.92 14 3.5-3.5a2.24 2.24 0 0 0 0-3l-5-4.92a2.24 2.24 0 0 0-3 0L10 6"/><path d="M6 18h.01"/><path d="M10 14h.01"/><path d="M15 6h.01"/><path d="M18 9h.01"/>
+          </svg>
+        </button>
       </div>
       <div id="recs-grid" class="grid"></div>
       <h2 id="search-title" class="section-title hidden">Результаты поиска</h2>
@@ -40,7 +84,10 @@
     </div>
 
     <div id="artist-view" class="hidden">
-      <button id="back-btn" class="back-btn">← Назад</button>
+      <button id="back-btn" class="back-btn btn-with-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        <span>Назад</span>
+      </button>
       <div class="artist-header">
         <img id="artist-photo" class="artist-header-photo" alt="" />
         <h2 id="artist-name"></h2>
@@ -53,7 +100,10 @@
     </div>
 
     <div id="album-view" class="hidden">
-      <button id="album-back-btn" class="back-btn">← К исполнителю</button>
+      <button id="album-back-btn" class="back-btn btn-with-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        <span>К исполнителю</span>
+      </button>
       <div class="album-header">
         <img id="album-cover" class="album-header-cover" alt="" />
         <div>
@@ -66,27 +116,42 @@
     </div>
 
     <div id="likes-view" class="hidden">
-      <button id="likes-back-btn" class="back-btn">← Назад</button>
+      <button id="likes-back-btn" class="back-btn btn-with-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        <span>Назад</span>
+      </button>
       <h2 class="section-title">Мне нравится</h2>
       <div id="likes-status" class="status hidden"></div>
       <div id="likes-grid" class="grid"></div>
     </div>
 
     <div id="playlists-view" class="hidden">
-      <button id="playlists-back-btn" class="back-btn">← Назад</button>
+      <button id="playlists-back-btn" class="back-btn btn-with-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        <span>Назад</span>
+      </button>
       <div class="playlists-head">
         <h2 class="section-title">Мои плейлисты</h2>
-        <button id="new-playlist-btn" class="auth-btn">+ Новый плейлист</button>
+        <button id="new-playlist-btn" class="auth-btn btn-with-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+          <span>Новый плейлист</span>
+        </button>
       </div>
       <div id="playlists-status" class="status hidden"></div>
       <div id="playlists-list" class="playlists-list"></div>
     </div>
 
     <div id="playlist-view" class="hidden">
-      <button id="playlist-back-btn" class="back-btn">← К плейлистам</button>
+      <button id="playlist-back-btn" class="back-btn btn-with-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        <span>К плейлистам</span>
+      </button>
       <div class="playlists-head">
         <h2 id="playlist-title" class="section-title"></h2>
-        <button id="playlist-share-btn" class="share-btn">Поделиться</button>
+        <button id="playlist-share-btn" class="share-btn btn-with-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98"/><path d="m15.41 6.51-6.82 3.98"/></svg>
+          <span>Поделиться</span>
+        </button>
       </div>
       <div id="playlist-status" class="status hidden"></div>
       <div id="playlist-tracks" class="track-list"></div>
@@ -108,7 +173,10 @@
     </div>
 
     <div id="wave-view" class="hidden">
-      <button id="wave-back-btn" class="back-btn">← Назад</button>
+      <button id="wave-back-btn" class="back-btn btn-with-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        <span>Назад</span>
+      </button>
       <h2 class="section-title">Моя волна</h2>
       <div class="wave-card">
         <img id="wave-cover" class="wave-cover" alt="Обложка" />
@@ -116,17 +184,32 @@
         <div id="wave-artist" class="panel-artist"></div>
         <div id="wave-status" class="status hidden"></div>
         <div class="wave-controls">
-          <button id="wave-prev-btn" class="auth-btn" disabled>‹ Назад</button>
-          <button id="wave-dislike-btn" class="auth-btn wave-rate-btn">Далее 👎</button>
-          <button id="wave-neutral-btn" class="auth-btn wave-rate-btn">Далее 😐</button>
-          <button id="wave-like-btn" class="auth-btn wave-rate-btn">Далее ❤️</button>
+          <button id="wave-prev-btn" class="auth-btn btn-with-icon" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+            <span>Назад</span>
+          </button>
+          <button id="wave-dislike-btn" class="auth-btn wave-rate-btn btn-with-icon">
+            <span>Далее</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>
+          </button>
+          <button id="wave-neutral-btn" class="auth-btn wave-rate-btn btn-with-icon">
+            <span>Далее</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7" transform="rotate(90 12 12)"/></svg>
+          </button>
+          <button id="wave-like-btn" class="auth-btn wave-rate-btn btn-with-icon">
+            <span>Далее</span>
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+          </button>
         </div>
-        <div class="wave-hint">Оценки сразу правят ленту сеанса, а ❤️ и 👎 ещё и обучают ваши рекомендации</div>
+        <div class="wave-hint">Оценки сразу правят ленту сеанса, а лайки и дизлайки дополнительно обучают ваши рекомендации</div>
       </div>
     </div>
 
     <div id="profile-view" class="hidden">
-      <button id="profile-back-btn" class="back-btn">← Назад</button>
+      <button id="profile-back-btn" class="back-btn btn-with-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        <span>Назад</span>
+      </button>
       <h2 id="profile-name" class="section-title"></h2>
       <div class="friend-code-row">
         <span class="friend-code-label">Ваш код для друзей:</span>
@@ -151,7 +234,10 @@
     </div>
 
     <div id="friend-view" class="hidden">
-      <button id="friend-back-btn" class="back-btn">← К профилю</button>
+      <button id="friend-back-btn" class="back-btn btn-with-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        <span>К профилю</span>
+      </button>
       <h2 id="friend-name" class="section-title"></h2>
       <div class="friend-code-row">
         <span class="friend-code-label">Код:</span>
@@ -167,7 +253,10 @@
     </div>
 
     <div id="rooms-view" class="hidden">
-      <button id="rooms-back-btn" class="back-btn">← Назад</button>
+      <button id="rooms-back-btn" class="back-btn btn-with-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        <span>Назад</span>
+      </button>
       <h2 class="section-title">Угадай мелодию</h2>
       <div class="room-create-row">
         <input id="room-name-input" type="text" placeholder="Название комнаты" maxlength="60" />
@@ -183,11 +272,17 @@
     </div>
 
     <div id="room-view" class="hidden">
-      <button id="room-back-btn" class="back-btn">← К комнатам</button>
+      <button id="room-back-btn" class="back-btn btn-with-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        <span>К комнатам</span>
+      </button>
       <h2 id="room-name" class="section-title"></h2>
       <div id="room-meta" class="card-meta"></div>
       <div id="room-status" class="status hidden"></div>
-      <button id="play-room-btn" class="auth-btn play-room-btn">▶ Играть</button>
+      <button id="play-room-btn" class="auth-btn play-room-btn btn-with-icon">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.14v14l11-7-11-7z"/></svg>
+        <span>Играть</span>
+      </button>
       <h2 id="leaderboard-title" class="section-title hidden">Лидеры</h2>
       <div id="leaderboard" class="leaderboard"></div>
     </div>
@@ -209,14 +304,20 @@
     </div>
 
     <div id="messenger-view" class="hidden">
-      <button id="messenger-back-btn" class="back-btn">← Назад</button>
+      <button id="messenger-back-btn" class="back-btn btn-with-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        <span>Назад</span>
+      </button>
       <h2 class="section-title">Сообщения</h2>
       <div id="messenger-status" class="status hidden"></div>
       <div id="conversations-list" class="playlists-list"></div>
     </div>
 
     <div id="chat-view" class="hidden">
-      <button id="chat-back-btn" class="back-btn">← К сообщениям</button>
+      <button id="chat-back-btn" class="back-btn btn-with-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        <span>К сообщениям</span>
+      </button>
       <div class="chat-head">
         <h2 id="chat-friend-name" class="section-title"></h2>
         <span id="chat-online" class="chat-online"></span>
@@ -227,9 +328,14 @@
         <div id="chat-attach-list" class="chat-attach-list"></div>
       </div>
       <div class="chat-input-row">
-        <button id="chat-attach-btn" class="icon-btn" title="Прикрепить трек, плейлист или комнату">📎</button>
+        <button id="chat-attach-btn" class="icon-btn" title="Прикрепить трек, плейлист или комнату">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+        </button>
         <input id="chat-input" type="text" placeholder="Сообщение…" maxlength="2000" autocomplete="off" />
-        <button id="chat-send-btn" class="auth-btn">Отправить</button>
+        <button id="chat-send-btn" class="auth-btn btn-with-icon">
+          <span>Отправить</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+        </button>
       </div>
     </div>
   </main>
@@ -243,42 +349,94 @@
         <div id="panel-artist" class="panel-artist"></div>
         <div id="panel-state" class="panel-state"></div>
       </div>
+
       <div class="sync-ctrl" title="Подстройка синхронизации текста">
-        <button id="sync-minus" class="sync-btn">−</button>
+        <button id="sync-minus" class="sync-btn" aria-label="Сдвиг текста назад">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>
+        </button>
         <span id="sync-value" class="sync-value">0.0с</span>
-        <button id="sync-plus" class="sync-btn">+</button>
+        <button id="sync-plus" class="sync-btn" aria-label="Сдвиг текста вперёд">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+        </button>
       </div>
+
       <div id="wave-controls" class="wave-controls-panel hidden" title="Моя волна">
-        <button id="wave-panel-prev" class="icon-btn" title="Назад по истории волны">‹</button>
-        <button id="wave-panel-dislike" class="icon-btn" title="Далее: не понравилось">👎</button>
-        <button id="wave-panel-neutral" class="icon-btn" title="Далее: нейтрально">😐</button>
-        <button id="wave-panel-like" class="icon-btn" title="Далее: понравилось">❤️</button>
+        <button id="wave-panel-prev" class="icon-btn" title="Назад по истории волны">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <button id="wave-panel-dislike" class="icon-btn" title="Далее: не понравилось">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>
+        </button>
+        <button id="wave-panel-neutral" class="icon-btn" title="Далее: нейтрально">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
+        <button id="wave-panel-like" class="icon-btn" title="Далее: понравилось">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+        </button>
       </div>
-      <button id="like-btn" class="icon-btn like-btn" title="Мне нравится">♡</button>
-      <button id="download-btn" class="icon-btn" title="Скачать в «Скачанное»">⬇</button>
-      <button id="add-to-playlist-btn" class="icon-btn" title="Добавить в плейлист">+</button>
+
+      <button id="like-btn" class="icon-btn like-btn" title="Мне нравится">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+      </button>
+      <button id="download-btn" class="icon-btn" title="Скачать в «Скачанное»">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+      </button>
+      <button id="add-to-playlist-btn" class="icon-btn" title="Добавить в плейлист">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 12H3"/><path d="M16 6H3"/><path d="M16 18H3"/><path d="M18 9v6"/><path d="M21 12h-6"/></svg>
+      </button>
       <button id="mode-btn" class="icon-btn" title="Режим: без повтора">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
       </button>
       <button id="prev-btn" class="icon-btn" title="Предыдущий трек" disabled>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2.5v14H6zM20 5v14L9 12z"/></svg>
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
       </button>
-      <button id="play-btn" class="play-btn" disabled>▶</button>
+      <button id="play-btn" class="play-btn" disabled>
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.14v14l11-7-11-7z"/></svg>
+      </button>
       <button id="next-btn" class="icon-btn" title="Следующий трек" disabled>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 5H18v14h-2.5zM4 5v14l11-7z"/></svg>
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 6h2v12h-2zm-2 6L5.5 6v12z"/></svg>
       </button>
+
+      <div class="panel-collapse-group">
+        <button id="toggle-lyrics-btn" class="icon-btn" title="Свернуть / развернуть текст">
+          <svg id="toggle-lyrics-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <button id="minimize-panel-btn" class="icon-btn" title="Свернуть панель плеера">
+          <svg id="minimize-panel-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="m14 10 7-7"/><path d="m3 21 7-7"/></svg>
+        </button>
+        <button
+          id="close-panel-btn"
+          class="icon-btn close-panel-btn"
+          type="button"
+          title="Закрыть плеер"
+          aria-label="Закрыть плеер"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
       <div id="playlist-menu" class="playlist-menu hidden"></div>
     </div>
     <div id="lyrics" class="lyrics"></div>
   </aside>
 
+  <button id="scroll-top-btn" class="scroll-top-btn" type="button" title="Наверх" aria-label="Наверх">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="m18 15-6-6-6 6"/>
+    </svg>
+  </button>
+
   <audio id="audio"></audio>
   <audio id="game-audio"></audio>
 
-  <!-- Модальное окно входа/регистрации -->
   <div id="auth-modal" class="modal-overlay hidden">
     <div class="modal">
-      <button id="auth-close" class="modal-close">✕</button>
+      <button id="auth-close" class="modal-close" aria-label="Закрыть">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
       <h3 id="auth-title">Вход</h3>
       <div id="auth-error" class="auth-error hidden"></div>
       <form id="auth-form">

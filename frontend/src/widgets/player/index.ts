@@ -1,3 +1,4 @@
+//frontend\src\widgets\player\index.ts
 import { getCurrentUser } from "../../entities/session/model";
 import { artistApi } from "../../entities/artist/api";
 import { trackApi } from "../../entities/track/api";
@@ -109,7 +110,7 @@ export function pauseMainAudio(): void {
 function updateLikeBtn(): void {
   const liked = currentTrack != null && isLiked(currentTrack);
   likeBtn.classList.toggle("liked", liked);
-  likeBtn.textContent = liked ? "♥" : "♡";
+  likeBtn.innerHTML = liked ? ICON_HEART_FILLED : ICON_HEART_OUTLINE;
 }
 
 /** Подсветка иконки скачивания: жёлтая, если трек уже в «Скачанном». */
@@ -266,11 +267,18 @@ function playQueuePrev(): void {
 }
 
 /** Иконки и подсказки кнопки режима воспроизведения (одна кнопка-цикл). */
+const ICON_HEART_OUTLINE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>`;
+const ICON_HEART_FILLED = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`;
+const ICON_PLAY = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.14v14l11-7-11-7z"/></svg>`;
+const ICON_PAUSE = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>`;
+const ICON_MINIMIZE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="m14 10 7-7"/><path d="m3 21 7-7"/></svg>`;
+const ICON_EXPAND = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>`;
+
 const MODE_ICONS: Record<string, string> = {
-  off: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>',
-  one: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z"/></svg>',
-  shuffle: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>',
-  all: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>',
+  off: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>`,
+  one: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/><path d="M11 10h1v4"/></svg>`,
+  shuffle: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22"/><path d="m18 2 4 4-4 4"/><path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2"/><path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8"/><path d="m18 14 4 4-4 4"/></svg>`,
+  all: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>`,
 };
 const MODE_TITLES: Record<string, string> = {
   off: "Режим: без повтора",
@@ -310,10 +318,12 @@ export function initPlayer(): void {
     else audio.pause();
   });
   audio.addEventListener("play", () => {
-    playBtn.textContent = "⏸";
+    playBtn.innerHTML = ICON_PAUSE;
     playerEvents.emit("playing", undefined);
   });
-  audio.addEventListener("pause", () => (playBtn.textContent = "▶"));
+  audio.addEventListener("pause", () => {
+    playBtn.innerHTML = ICON_PLAY;
+  });
   // Ошибка загрузки/декодирования (битый поток, 502 от /api/stream):
   // сообщаем снаружи — «Волна» по этому событию пропускает трек.
   audio.addEventListener("error", () => {
@@ -430,4 +440,61 @@ export function initPlayer(): void {
       playlistMenu.hide();
     }
   });
+
+  const toggleLyricsBtn = document.getElementById("toggle-lyrics-btn");
+  const minimizePanelBtn = document.getElementById("minimize-panel-btn");
+  const closePanelBtn = document.getElementById("close-panel-btn");
+
+  if (toggleLyricsBtn) {
+    toggleLyricsBtn.addEventListener("click", () => {
+      if (panel.classList.contains("minimized")) {
+        panel.classList.remove("minimized");
+        document.body.classList.remove("panel-is-minimized");
+        if (minimizePanelBtn) {
+          minimizePanelBtn.innerHTML = ICON_MINIMIZE;
+          minimizePanelBtn.title = "Свернуть панель плеера";
+        }
+      }
+      panel.classList.toggle("collapsed");
+      document.body.classList.toggle(
+        "panel-is-collapsed",
+        panel.classList.contains("collapsed"),
+      );
+    });
+  }
+
+  if (minimizePanelBtn) {
+    minimizePanelBtn.addEventListener("click", () => {
+      const minimized = panel.classList.toggle("minimized");
+      document.body.classList.toggle("panel-is-minimized", minimized);
+      minimizePanelBtn.innerHTML = minimized ? ICON_EXPAND : ICON_MINIMIZE;
+      minimizePanelBtn.title = minimized
+        ? "Развернуть панель плеера"
+        : "Свернуть панель плеера";
+    });
+  }
+
+  if (closePanelBtn) {
+    closePanelBtn.addEventListener("click", () => {
+      void flushListen(currentTrack);
+      resetTracker();
+      lastTimeupdate = null;
+      currentTrack = null;
+
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+      playBtn.innerHTML = ICON_PLAY;
+
+      playlistMenu.hide();
+      panel.classList.add("hidden");
+      panel.classList.remove("minimized", "collapsed");
+      document.body.classList.remove("panel-is-collapsed", "panel-is-minimized");
+
+      if (minimizePanelBtn) {
+        minimizePanelBtn.innerHTML = ICON_MINIMIZE;
+        minimizePanelBtn.title = "Свернуть панель плеера";
+      }
+    });
+  }
 }
