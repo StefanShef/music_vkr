@@ -7,7 +7,7 @@
 }
 
 body {
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: 'Manrope', Roboto, -apple-system, system-ui, 'Helvetica Neue', sans-serif;
   -webkit-font-smoothing: antialiased;
   background: #12141c;
   color: #e8eaf2;
@@ -23,9 +23,9 @@ body.panel-is-minimized {
 h1,
 h2,
 .section-title {
-  font-family: 'Montserrat', sans-serif;
-  font-weight: 800;
-  letter-spacing: -0.5px;
+  font-family: 'Manrope', Roboto, -apple-system, system-ui, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
 .section-title {
@@ -52,8 +52,23 @@ a,
 /* --- Шапка и логотип --- */
 
 header {
-  position: relative;
+  position: sticky;
+  top: 0;
+  z-index: 55;
   padding: 24px 32px 8px;
+  background: rgba(18, 20, 28, 0.82);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.3s ease;
+}
+
+/* При скролле вниз шапка плавно уезжает вверх (как в VK Музыка) */
+body.header-hidden header {
+  transform: translateY(-102%);
+  opacity: 0;
+  pointer-events: none;
 }
 
 .header-top {
@@ -112,8 +127,9 @@ header {
 }
 
 .brand-name {
-  font-family: 'Montserrat', sans-serif;
-  font-size: 29px;
+  font-family: 'Manrope', Roboto, -apple-system, system-ui, sans-serif;
+  font-size: 40px;
+  font-style: italic;
   font-weight: 800;
   letter-spacing: -0.8px;
   color: #ffffff;
@@ -124,11 +140,14 @@ header {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  padding-right: 0.2em;
+  margin-right: -0.2em;
 }
 
 .hint {
+  font-family: 'Manrope', Roboto, -apple-system, system-ui, sans-serif;
   color: #8a90a6;
-  font-size: 13px;
+  font-size: 14px;
   margin-top: 6px;
 }
 
@@ -169,13 +188,14 @@ header {
 }
 
 #search-input {
+  font-family: 'Manrope', Roboto, -apple-system, system-ui, sans-serif;
   width: 100%;
   padding: 12px 16px 12px 42px;
   border-radius: 14px;
   border: 1px solid rgba(79, 124, 255, 0.2);
   background: rgba(25, 30, 46, 0.85);
   color: #e8eaf2;
-  font-size: 14.5px;
+  font-size: 15.5px;
   outline: none;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
   backdrop-filter: blur(10px);
@@ -411,6 +431,7 @@ header {
 }
 
 .account-nav {
+  font-family: 'Manrope', Roboto, -apple-system, system-ui, sans-serif;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -430,11 +451,12 @@ header {
   align-items: center;
   gap: 7px;
   padding: 8px 13px;
+  font-family: 'Manrope', Roboto, -apple-system, system-ui, sans-serif;
   border-radius: 10px;
   border: 1px solid transparent;
   background: transparent;
   color: #9ba3be;
-  font-size: 13.5px;
+  font-size: 14.5px;
   font-weight: 500;
   cursor: pointer;
   text-decoration: none;
@@ -565,12 +587,13 @@ header {
 }
 
 .auth-btn {
+  font-family: 'Manrope', Roboto, -apple-system, system-ui, sans-serif;
   padding: 9px 18px;
   border-radius: 10px;
   border: none;
   background: #4f7cff;
   color: #fff;
-  font-size: 14px;
+  font-size: 15px;
   cursor: pointer;
 }
 
@@ -669,7 +692,8 @@ header {
 }
 
 .share-btn {
-  margin: 24px 0 0;
+  font-family: 'Manrope', Roboto, -apple-system, system-ui, sans-serif;
+  margin: 0;
   padding: 8px 16px;
   border-radius: 10px;
   border: 1px solid #2a3048;
@@ -1023,30 +1047,449 @@ header {
   flex-shrink: 0;
 }
 
-/* --- Шапка альбома и исполнителя --- */
+/* --- Шапка альбома и эффектная страница исполнителя --- */
 
-.album-header,
-.artist-header {
+/* --- Страница альбома: hero-баннер в духе VK Музыка --- */
+
+.album-header {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  gap: 30px;
+  margin: 18px 32px 4px;
+  padding: 34px 32px;
+  min-height: 300px;
+  border-radius: 24px;
+  background: radial-gradient(
+      circle at 85% 12%,
+      rgba(79, 124, 255, 0.26),
+      transparent 55%
+    ),
+    radial-gradient(
+      circle at 8% 92%,
+      rgba(168, 85, 247, 0.2),
+      transparent 50%
+    ),
+    #181c2c;
+  border: 1px solid rgba(79, 124, 255, 0.24);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.36);
+  animation: albumHeroIn 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes albumHeroIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Размытая обложка на фоне — «аура» альбома */
+.album-hero-bg {
+  position: absolute;
+  inset: -32px;
+  background-size: cover;
+  background-position: center;
+  filter: blur(44px) saturate(1.45) brightness(0.85);
+  opacity: 0;
+  transform: scale(1.12);
+  transition: opacity 0.45s ease;
+  pointer-events: none;
+}
+
+.album-header.has-cover .album-hero-bg {
+  opacity: 0.38;
+}
+
+.album-header::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(18, 20, 28, 0.8) 0%,
+    rgba(18, 20, 28, 0.5) 55%,
+    rgba(18, 20, 28, 0.7) 100%
+  );
+  pointer-events: none;
+}
+
+.album-cover-wrap {
+  position: relative;
+  z-index: 1;
+  width: 224px;
+  height: 224px;
+  flex-shrink: 0;
+  border-radius: 18px;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.58),
+    0 0 36px rgba(79, 124, 255, 0.22);
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.album-cover-wrap:hover {
+  transform: scale(1.025) rotate(-0.5deg);
+  box-shadow: 0 24px 54px rgba(0, 0, 0, 0.62),
+    0 0 46px rgba(168, 85, 247, 0.3);
+}
+
+.album-cover-fallback {
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  background: #141826;
+  color: #6b7699;
   display: flex;
   align-items: center;
-  gap: 18px;
-  padding: 20px 32px 0;
+  justify-content: center;
+}
+
+.album-cover-fallback svg {
+  width: 64px;
+  height: 64px;
+  opacity: 0.6;
 }
 
 .album-header-cover {
-  width: 96px;
-  height: 96px;
-  border-radius: 10px;
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  border-radius: 18px;
   object-fit: cover;
   background: #0d0f16;
+  display: block;
+}
+
+.album-hero-info {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding-bottom: 4px;
+}
+
+.album-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(168, 85, 247, 0.2);
+  border: 1px solid rgba(236, 72, 153, 0.38);
+  color: #f0b6dd;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+}
+
+.album-hero-badge svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* Главный заголовок — в стиле VK Музыка
+   (VK Sans Display проприетарный; ближайший свободный аналог — Manrope 800) */
+.album-header h2 {
+  font-family: 'Manrope', 'VK Sans Display', Roboto, -apple-system,
+    system-ui, sans-serif;
+  font-size: clamp(32px, 4.5vw, 60px);
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -0.03em;
+  color: #ffffff;
+  text-shadow: 0 4px 22px rgba(0, 0, 0, 0.42);
+}
+
+.album-hero-meta {
+  margin-top: 0;
+  padding-left: 0;
+  color: #b7bed8;
+  font-size: 14.5px;
+  font-weight: 500;
+  white-space: normal;
+}
+
+.album-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.album-play-all-btn {
+  padding: 12px 26px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.album-shuffle-btn {
+  margin: 0;
+  padding: 11px 20px;
+  border-radius: 999px;
+  background: rgba(25, 30, 46, 0.75);
+  border-color: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(8px);
+  font-weight: 500;
+}
+
+.album-shuffle-btn:hover {
+  background: rgba(79, 124, 255, 0.2);
+  border-color: rgba(126, 195, 226, 0.5);
+}
+
+/* --- Трек-лист страницы альбома --- */
+
+#album-view .status {
+  padding: 20px 32px;
+}
+
+#album-tracks {
+  padding: 14px 32px 28px;
+}
+
+#album-tracks .track-row {
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+}
+
+#album-tracks .track-row:hover {
+  background: rgba(79, 124, 255, 0.08);
+  border-color: rgba(79, 124, 255, 0.22);
+}
+
+#album-tracks .track-num {
+  width: 38px;
+  font-variant-numeric: tabular-nums;
+  color: #7c85a6;
+}
+
+#album-tracks .track-name {
+  font-weight: 500;
+}
+
+#album-tracks .track-dur {
+  font-variant-numeric: tabular-nums;
+  color: #8a90a6;
+}
+
+@media (max-width: 768px) {
+  .album-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 20px;
+    margin: 14px 16px 0;
+    padding: 22px;
+    min-height: 0;
+  }
+
+  .album-cover-wrap {
+    width: 168px;
+    height: 168px;
+  }
+
+  #album-tracks {
+    padding: 12px 16px 20px;
+  }
+}
+
+.artist-header {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  margin: 18px 32px 4px;
+  padding: 32px;
+  border-radius: 24px;
+  background: radial-gradient(
+      circle at 12% 20%,
+      rgba(79, 124, 255, 0.28),
+      transparent 55%
+    ),
+    radial-gradient(
+      circle at 90% 85%,
+      rgba(168, 85, 247, 0.2),
+      transparent 50%
+    ),
+    #181c2c;
+  border: 1px solid rgba(79, 124, 255, 0.24);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.36);
+}
+
+.artist-hero-bg {
+  position: absolute;
+  inset: -30px;
+  background-size: cover;
+  background-position: center;
+  filter: blur(38px) saturate(1.35);
+  opacity: 0;
+  transform: scale(1.12);
+  transition: opacity 0.45s ease;
+  pointer-events: none;
+}
+
+.artist-header.has-photo .artist-hero-bg {
+  opacity: 0.32;
+}
+
+.artist-header::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(18, 20, 28, 0.72) 0%,
+    rgba(18, 20, 28, 0.45) 55%,
+    rgba(18, 20, 28, 0.65) 100%
+  );
+  pointer-events: none;
+}
+
+.artist-photo-wrap {
+  position: relative;
+  z-index: 1;
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  padding: 4px;
+  background: linear-gradient(135deg, #6290ff, #a855f7 55%, #f472b6);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55),
+    0 0 32px rgba(79, 124, 255, 0.28);
+}
+
+.artist-photo-fallback {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: #141826;
+  color: #6b7699;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.artist-photo-fallback svg {
+  width: 56px;
+  height: 56px;
+  opacity: 0.6;
+}
+
+.artist-header.has-photo .artist-photo-fallback {
+  opacity: 0;
 }
 
 .artist-header-photo {
-  width: 96px;
-  height: 96px;
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
   border-radius: 50%;
   object-fit: cover;
   background: #0d0f16;
+  display: block;
+}
+
+.artist-hero-info {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.artist-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(79, 124, 255, 0.18);
+  border: 1px solid rgba(126, 195, 226, 0.35);
+  color: #9be0f7;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.artist-hero-badge svg {
+  width: 13px;
+  height: 13px;
+}
+
+.artist-header h2 {
+  font-size: clamp(28px, 3.8vw, 46px);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.8px;
+  color: #ffffff;
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+}
+
+.artist-hero-meta {
+  color: #b7bed8;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.artist-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.artist-play-all-btn {
+  padding: 11px 24px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.artist-shuffle-btn {
+  margin: 0;
+  padding: 11px 20px;
+  border-radius: 999px;
+  background: rgba(25, 30, 46, 0.75);
+  border-color: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(8px);
+  font-weight: 500;
+}
+
+.artist-shuffle-btn:hover {
+  background: rgba(79, 124, 255, 0.2);
+  border-color: rgba(126, 195, 226, 0.5);
+}
+
+#artist-albums .card-meta {
+  padding-left: 0;
+  margin-top: 4px;
+  color: #8a90a6;
+}
+
+#artist-tracks .track-row {
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+}
+
+#artist-tracks .track-row:hover {
+  border-color: rgba(79, 124, 255, 0.22);
 }
 
 .artist-photo {
@@ -1054,6 +1497,21 @@ header {
   height: 22px;
   border-radius: 50%;
   object-fit: cover;
+}
+
+@media (max-width: 768px) {
+  .artist-header {
+    flex-direction: column;
+    align-items: flex-start;
+    margin: 14px 16px 0;
+    padding: 20px;
+    gap: 18px;
+  }
+
+  .artist-photo-wrap {
+    width: 124px;
+    height: 124px;
+  }
 }
 
 /* --- Кнопка «Наверх» на главной странице --- */
@@ -1215,6 +1673,7 @@ header {
 .panel.minimized #download-btn,
 .panel.minimized #add-to-playlist-btn,
 .panel.minimized #mode-btn,
+.panel.minimized .volume-ctrl,
 .panel.minimized #prev-btn,
 .panel.minimized #next-btn,
 .panel.minimized #toggle-lyrics-btn,
@@ -1399,7 +1858,8 @@ header {
   color: #fff;
   font-size: 18px;
   cursor: pointer;
-  flex-shrink: 0;
+  margin-left: 14px;   /* воздух между текстом и кнопкой */
+  flex-shrink: 0; 
 }
 
 .play-btn svg {
@@ -1695,8 +2155,9 @@ header {
 }
 
 .playlist-count {
+  font-family: 'Manrope', Roboto, -apple-system, system-ui, sans-serif;
   color: #6a7089;
-  font-size: 13px;
+  font-size: 14px;
   flex-shrink: 0;
 }
 
@@ -1813,7 +2274,7 @@ header {
   border-radius: 22px;
   background: linear-gradient(135deg, #4f7cff, #7ec3e2);
   color: #ffffff;
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Manrope', Roboto, -apple-system, system-ui, sans-serif;
   font-size: 32px;
   font-weight: 800;
   display: flex;
@@ -1979,15 +2440,16 @@ header {
 }
 
 .stat-value {
-  font-family: 'Montserrat', sans-serif;
+  font-family: 'Manrope', Roboto, -apple-system, system-ui, sans-serif;
   font-size: 26px;
   font-weight: 800;
   color: #ffffff;
 }
 
 .stat-label {
+  font-family: 'Manrope', Roboto, -apple-system, system-ui, sans-serif;
   margin-top: 4px;
-  font-size: 12.5px;
+  font-size: 14.5px;
   color: #8a90a6;
 }
 
@@ -2000,8 +2462,9 @@ header {
 }
 
 .friend-code-label {
+  font-family: 'Manrope', Roboto, -apple-system, system-ui, sans-serif;
   color: #8a90a6;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .friend-code {
@@ -2047,6 +2510,7 @@ header {
 }
 
 .artist-chip {
+  font-family: 'Manrope', Roboto, -apple-system, system-ui, sans-serif;
   display: inline-flex;
   align-items: center;
   gap: 9px;
@@ -2941,6 +3405,7 @@ header {
 }
 
 #main-view,
+#album-view,
 #likes-view,
 #playlists-view,
 #rooms-view,
@@ -3128,5 +3593,934 @@ header {
 
   .sync-ctrl {
     display: none;
+  }
+}
+/* --- Плавающая кнопка «Меню» при скролле (как в VK Музыка) --- */
+
+.floating-menu-btn {
+  position: fixed;
+  top: 14px;
+  right: 28px;
+  z-index: 70;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(22, 26, 40, 0.92);
+  color: #e8eaf2;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  transform: translateY(-14px) scale(0.95);
+  pointer-events: none;
+  transition: opacity 0.3s ease,
+    transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.2s ease, background 0.2s ease;
+}
+
+/* Плашка видна только когда шапка уехала */
+body.header-hidden .floating-menu-btn {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.floating-menu-btn:hover {
+  border-color: rgba(79, 124, 255, 0.5);
+  background: rgba(30, 36, 56, 0.95);
+}
+
+.floating-menu-btn svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+
+.floating-menu {
+  position: fixed;
+  top: 66px;
+  right: 28px;
+  z-index: 71;
+  width: 288px;
+  padding: 10px;
+  border-radius: 18px;
+  background: rgba(20, 24, 38, 0.97);
+  border: 1px solid rgba(79, 124, 255, 0.22);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: floatingMenuIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes floatingMenuIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Карточка профиля в шапке меню */
+.fm-profile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  margin-bottom: 4px;
+  border: none;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  color: #e8eaf2;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.fm-profile:hover {
+  background: rgba(79, 124, 255, 0.1);
+}
+
+.fm-profile .account-avatar {
+  width: 34px;
+  height: 34px;
+  font-size: 14px;
+}
+
+.fm-profile-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fm-profile svg:last-child {
+  width: 16px;
+  height: 16px;
+  color: #8a90a6;
+  flex-shrink: 0;
+}
+
+.fm-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 12px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: #c6cbe0;
+  font: inherit;
+  font-size: 14.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.fm-link:hover {
+  background: rgba(79, 124, 255, 0.12);
+  color: #ffffff;
+}
+
+.fm-link svg {
+  width: 17px;
+  height: 17px;
+  opacity: 0.8;
+  flex-shrink: 0;
+}
+
+.fm-link-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fm-link.active {
+  background: linear-gradient(
+    135deg,
+    rgba(79, 124, 255, 0.26),
+    rgba(126, 195, 226, 0.12)
+  );
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.fm-link.active svg {
+  opacity: 1;
+  color: #7ec3e2;
+}
+
+.fm-divider {
+  height: 1px;
+  margin: 6px 4px;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.fm-logout:hover {
+  background: rgba(255, 93, 122, 0.12);
+  color: #ff9494;
+}
+
+.fm-logout:hover svg {
+  opacity: 1;
+  color: #ff7a90;
+}
+
+@media (max-width: 768px) {
+  .floating-menu-btn {
+    top: 12px;
+    right: 16px;
+  }
+
+  .floating-menu {
+    top: 62px;
+    right: 16px;
+    width: min(288px, calc(100vw - 32px));
+  }
+}
+
+/* --- Клик по исполнителю в панели плеера --- */
+
+.panel-artist-link {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.panel-artist-link:hover {
+  color: #7ec3e2;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* --- Регулятор громкости в панели плеера --- */
+
+.volume-ctrl {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* Ползунок раскрывается при наведении на группу */
+.volume-slider-wrap {
+  width: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+}
+
+.volume-ctrl:hover .volume-slider-wrap,
+.volume-ctrl:focus-within .volume-slider-wrap {
+  width: 92px;
+  opacity: 1;
+}
+
+#volume-slider {
+  --vol: 100%;
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 92px;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #4f7cff var(--vol), #2a3048 var(--vol));
+  outline: none;
+  cursor: pointer;
+}
+
+#volume-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+}
+
+#volume-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: none;
+  border-radius: 50%;
+  background: #ffffff;
+}
+
+#volume-slider::-moz-range-track {
+  background: transparent;
+}
+
+/* --- Анимированный эквалайзер рядом с заголовками --- */
+
+.eq-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 18px;
+  margin-left: 10px;
+  vertical-align: -2px;
+}
+
+.eq-bars i {
+  width: 4px;
+  height: 18px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #7ec3e2, #4f7cff);
+  transform-origin: bottom;
+  animation: eqBar 1.1s ease-in-out infinite;
+}
+
+.eq-bars i:nth-child(1) {
+  animation-delay: 0s;
+}
+
+.eq-bars i:nth-child(2) {
+  animation-delay: 0.18s;
+  background: linear-gradient(180deg, #a78bfa, #6d5cff);
+}
+
+.eq-bars i:nth-child(3) {
+  animation-delay: 0.36s;
+}
+
+.eq-bars i:nth-child(4) {
+  animation-delay: 0.54s;
+  background: linear-gradient(180deg, #f472b6, #a855f7);
+}
+
+.eq-bars i:nth-child(5) {
+  animation-delay: 0.72s;
+}
+
+.eq-bars--wave i {
+  animation-duration: 0.9s;
+}
+
+@keyframes eqBar {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+/* --- Cover flow-лента на главной: 3 вертикальные карточки, центр крупнее --- */
+
+.coverflow {
+  --cf-card-w: 240px;
+  --cf-gap: 26px;
+  --cf-step: 266px;
+  display: block;
+  position: relative;
+  height: 420px;
+  padding: 0;
+  margin: 4px 32px 12px;
+  overflow: hidden;
+}
+
+.coverflow .card {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--cf-card-w);
+  height: 340px;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: #10131e;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  will-change: transform;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.4s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+}
+
+/* Обложка на всю карточку, подпись — градиентной плашкой снизу */
+.coverflow .card .cover-wrap {
+  position: absolute;
+  inset: 0;
+  aspect-ratio: auto;
+  border-radius: 24px;
+  overflow: hidden;
+}
+
+.coverflow .card .cover-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.coverflow .card .card-body {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 42px 16px 14px;
+  border-radius: 0 0 24px 24px;
+  background: linear-gradient(180deg, transparent, rgba(6, 8, 14, 0.85));
+}
+
+.coverflow .card .card-title {
+  color: #ffffff;
+  font-size: 15px;
+}
+
+.coverflow .card .card-artist {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.coverflow .card .card-meta {
+  padding-left: 0;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+/* Центральная карточка — крупнее и с подсветкой */
+.coverflow .card.is-center {
+  border-color: rgba(79, 124, 255, 0.4);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.55),
+    0 0 34px rgba(79, 124, 255, 0.25);
+}
+
+.coverflow .card.is-near {
+  filter: brightness(0.75);
+}
+
+.coverflow .card.is-far {
+  filter: brightness(0.5);
+}
+
+/* Стрелки ‹ › — появляются при наведении на ленту */
+.cf-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 40;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(22, 26, 40, 0.85);
+  color: #e8eaf2;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.25s ease, transform 0.2s ease,
+    border-color 0.2s ease, background 0.2s ease;
+}
+
+.coverflow:hover .cf-arrow {
+  opacity: 1;
+}
+
+.cf-arrow:hover {
+  border-color: #4f7cff;
+  background: rgba(35, 41, 65, 0.95);
+  transform: translateY(-50%) scale(1.08);
+}
+
+.cf-arrow svg {
+  width: 20px;
+  height: 20px;
+}
+
+.cf-prev {
+  left: 14px;
+}
+
+.cf-next {
+  right: 14px;
+}
+
+@media (max-width: 768px) {
+  .coverflow {
+    --cf-card-w: 200px;
+    --cf-gap: 18px;
+    height: 360px;
+    margin: 4px 16px 12px;
+  }
+
+  .coverflow .card {
+    height: 300px;
+  }
+
+  .cf-arrow {
+    display: none;
+  }
+}
+
+/* --- «Сейчас в чарте»: cover flow внутри панели ленты --- */
+
+.trending-marquee.coverflow {
+  height: 470px;
+  margin: 18px 32px 4px;
+  padding: 12px 16px 0;
+}
+
+.trending-marquee.coverflow .marquee-header {
+  margin-bottom: 0;
+}
+
+/* --- Страница «Мне нравится»: hero-баннер в стиле Spotify / VK Музыка --- */
+
+.likes-hero {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  margin: 18px 32px 4px;
+  padding: 30px 32px;
+  border-radius: 24px;
+  background: radial-gradient(
+      circle at 85% 15%,
+      rgba(255, 93, 122, 0.28),
+      transparent 55%
+    ),
+    radial-gradient(
+      circle at 10% 90%,
+      rgba(168, 85, 247, 0.22),
+      transparent 50%
+    ),
+    linear-gradient(160deg, #5b2140, #33152e 60%, #221430);
+  border: 1px solid rgba(255, 93, 122, 0.28);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.36);
+  animation: albumHeroIn 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.likes-hero-emblem {
+  width: 148px;
+  height: 148px;
+  flex-shrink: 0;
+  border-radius: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(140deg, #ff7a92, #d63d6c 55%, #8a2f8f);
+  box-shadow: 0 16px 40px rgba(214, 61, 108, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.likes-hero-emblem svg {
+  width: 72px;
+  height: 72px;
+  color: #ffffff;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.3));
+}
+
+.likes-hero-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.likes-hero-title {
+  padding: 0;
+  margin: 0;
+  font-size: clamp(30px, 4vw, 48px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: #ffffff;
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+}
+
+.likes-hero-meta {
+  color: #eec3d2;
+  font-size: 14.5px;
+  font-weight: 500;
+}
+
+.likes-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.likes-play-btn {
+  padding: 12px 26px;
+  border-radius: 999px;
+  font-weight: 600;
+  background: linear-gradient(135deg, #ff5d7a, #c23a8e);
+}
+
+.likes-play-btn:not(:disabled):hover {
+  background: linear-gradient(135deg, #ff7089, #d3459c);
+  box-shadow: 0 0 18px rgba(255, 93, 122, 0.45);
+}
+
+.likes-shuffle-btn {
+  margin: 0;
+  padding: 11px 20px;
+  border-radius: 999px;
+  background: rgba(25, 30, 46, 0.75);
+  border-color: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(8px);
+  font-weight: 500;
+}
+
+.likes-shuffle-btn:hover {
+  background: rgba(255, 93, 122, 0.18);
+  border-color: rgba(255, 122, 146, 0.5);
+}
+
+/* Сердечная подсветка карточек на странице лайков */
+#likes-grid .card:hover {
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.3),
+    0 0 22px rgba(255, 93, 122, 0.18);
+}
+
+/* ============================================================
+   Полноэкранный экран текста песни (кнопка «Т» в плеере) — v2
+   Кнопка play переведена в «призрачный» стиль сайта.
+   ЗАМЕНИТЬ этим блоком то, что добавляла в прошлый раз
+   (в конце styles.css), либо просто дописать поверх —
+   каскад перекроет старые правила.
+   ============================================================ */
+
+/* --- Кнопка «Т» в панели плеера --- */
+.lyrics-screen-btn {
+  width: auto;
+  min-width: 34px;
+  padding: 0 9px;
+  font-family: "Manrope", Roboto, -apple-system, system-ui, sans-serif;
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 0.02em;
+}
+.lyrics-screen-btn:hover {
+  color: #fff;
+}
+
+/* --- Сам экран --- */
+.lyrics-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  grid-template-columns: minmax(320px, 42%) 1fr;
+  gap: 24px;
+  padding: 48px 56px;
+  background:
+    radial-gradient(1200px 700px at 12% 110%, rgba(124, 58, 237, 0.28), transparent 60%),
+    radial-gradient(900px 600px at 95% -10%, rgba(79, 124, 255, 0.22), transparent 55%),
+    linear-gradient(160deg, #17131f 0%, #131019 55%, #0f0c15 100%);
+  color: #fff;
+  animation: lyricsScreenIn 0.35s ease;
+  overflow: hidden;
+}
+@keyframes lyricsScreenIn {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: none; }
+}
+body.lyrics-screen-open {
+  overflow: hidden;
+}
+
+/* Крестик закрытия */
+.ls-close {
+  position: absolute;
+  top: 22px;
+  right: 26px;
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background 0.2s ease, transform 0.2s ease;
+  z-index: 2;
+}
+.ls-close:hover {
+  background: rgba(255, 255, 255, 0.18);
+  transform: scale(1.06);
+}
+
+/* --- Левая колонка: трек + управление --- */
+.ls-left {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  text-align: center;
+  min-width: 0;
+}
+.ls-cover {
+  width: min(300px, 60%);
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 22px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  background: rgba(255, 255, 255, 0.06);
+}
+.ls-title {
+  font-family: "Manrope", Roboto, -apple-system, system-ui, sans-serif;
+  font-weight: 800;
+  font-size: clamp(22px, 2.2vw, 30px);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.ls-artist {
+  font-size: 17px;
+  color: rgba(255, 255, 255, 0.65);
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+.ls-artist:hover {
+  color: #fff;
+  text-decoration: underline;
+}
+
+/* Кнопки управления — единый «призрачный» стиль сайта */
+.ls-controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 6px;
+}
+.ls-controls .icon-btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  transition: background 0.2s ease, opacity 0.2s ease;
+}
+.ls-controls .icon-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.18);
+}
+.ls-controls .icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.ls-controls .ls-like.liked {
+  color: #ff4d6d;
+}
+/* Play — тот же призрачный круг, чуть крупнее соседних */
+.ls-controls .ls-play {
+  width: 60px;
+  height: 60px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.15s ease;
+}
+.ls-controls .ls-play:hover {
+  background: rgba(255, 255, 255, 0.22);
+  transform: scale(1.06);
+}
+
+/* Подстройка синхронизации */
+.ls-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.ls-sync .sync-btn {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+.ls-sync .sync-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+.ls-sync .sync-value {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.65);
+  min-width: 42px;
+  text-align: center;
+}
+
+/* --- Правая колонка: текст --- */
+.ls-right {
+  overflow-y: auto;
+  min-width: 0;
+  padding-right: 12px;
+}
+.ls-lyrics {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 8vh 0 30vh;
+}
+.ls-lyrics p {
+  font-family: "Manrope", Roboto, -apple-system, system-ui, sans-serif;
+  font-weight: 700;
+  font-size: clamp(21px, 2.3vw, 31px);
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+  color: rgba(255, 255, 255, 0.38);
+  margin: 0 0 10px;
+  transition: color 0.35s ease, transform 0.35s ease;
+}
+.ls-lyrics p.active {
+  color: #fff;
+  transform: translateX(6px);
+}
+.ls-lyrics p.muted {
+  color: rgba(255, 255, 255, 0.45);
+  font-weight: 500;
+  font-size: 17px;
+}
+
+/* === Экран текста v3: скролл тонкий и не наезжает на крестик === */
+.ls-right {
+  margin-top: 24px;                 /* полоса начинается ниже крестика */
+  padding-right: 20px;
+  scrollbar-width: thin;            /* Firefox */
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+.ls-right::-webkit-scrollbar {
+  width: 6px;
+}
+.ls-right::-webkit-scrollbar-track {
+  background: transparent;          /* трека не видно — сливается с фоном */
+}
+.ls-right::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 3px;
+}
+.ls-right::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.32);
+}
+
+/* === Скролл текста в панели плеера — тонкий, в стиле сайта === */
+.lyrics {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+.lyrics::-webkit-scrollbar {
+  width: 6px;
+}
+.lyrics::-webkit-scrollbar-track {
+  background: transparent;
+}
+.lyrics::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 3px;
+}
+.lyrics::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.32);
+}
+
+
+/* --- Мобильная версия --- */
+@media (max-width: 900px) {
+  .lyrics-screen {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+    padding: 64px 20px 24px;
+    gap: 16px;
+    overflow-y: auto;
+  }
+  .ls-left {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    text-align: left;
+    justify-content: flex-start;
+  }
+  .ls-cover {
+    width: 84px;
+    border-radius: 14px;
+  }
+  .ls-title {
+    font-size: 19px;
+    width: calc(100% - 100px);
+  }
+  .ls-artist {
+    width: calc(100% - 100px);
+    margin-top: -10px;
+    font-size: 14px;
+  }
+  .ls-controls {
+    width: 100%;
+    justify-content: center;
+    margin-top: 2px;
+    gap: 10px;
+  }
+  .ls-controls .icon-btn {
+    width: 42px;
+    height: 42px;
+  }
+  .ls-controls .ls-play {
+    width: 54px;
+    height: 54px;
+  }
+  .ls-sync {
+    width: 100%;
+    justify-content: center;
+  }
+  .ls-right {
+    overflow: visible;
+    padding-right: 0;
+  }
+  .ls-lyrics {
+    padding: 2vh 0 20vh;
+  }
+  .ls-lyrics p {
+    font-size: 20px;
+  }
+}
+
+@media (max-width: 768px) {
+  .trending-marquee.coverflow {
+    margin: 14px 16px 4px;
+    height: 430px;
+  }
+
+  .likes-hero {
+    margin: 14px 16px 0;
+    padding: 20px;
+    gap: 18px;
+  }
+
+  .likes-hero-emblem {
+    width: 96px;
+    height: 96px;
+    border-radius: 20px;
+  }
+
+  .likes-hero-emblem svg {
+    width: 46px;
+    height: 46px;
   }
 }

@@ -24,6 +24,15 @@ const myResultTitle = document.getElementById(
 ) as HTMLElement;
 const myResultEl = document.getElementById("my-result") as HTMLElement;
 
+function formatTracksCount(count: number): string {
+  const n = Math.abs(count) % 100;
+  const n1 = n % 10;
+  if (n > 10 && n < 20) return `${count} треков`;
+  if (n1 > 1 && n1 < 5) return `${count} трека`;
+  if (n1 === 1) return `${count} трек`;
+  return `${count} треков`;
+}
+
 export async function openRoom(id: number): Promise<void> {
   navBus.emit("game:stop", undefined); // если играли — останавливаем
   showView("room-view");
@@ -39,7 +48,7 @@ export async function openRoom(id: number): Promise<void> {
     const room = await roomApi.get(id);
     roomStatus.classList.add("hidden");
     roomNameEl.textContent = room.name;
-    roomMetaEl.textContent = `${room.ownerName} · ${room.tracks.length} треков`;
+    roomMetaEl.textContent = `${room.ownerName} · ${formatTracksCount(room.tracks.length)}`;
     leaderboardTitle.classList.remove("hidden");
     for (const [i, r] of room.leaderboard.entries()) {
       const row = document.createElement("div");

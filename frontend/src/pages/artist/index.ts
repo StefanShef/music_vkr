@@ -6,8 +6,8 @@ import { navBus } from "../../shared/lib/nav";
 import { selectTrack } from "../../widgets/player";
 
 /**
- * Страница исполнителя: фото, альбомы (с ленивыми обложками) и все треки.
- * Кэш текущего исполнителя нужен странице альбома для возврата.
+ * Страница исполнителя: баннер с крупным фото, альбомы (с ленивыми обложками)
+ * и все треки. Кэш текущего исполнителя нужен странице альбома для возврата.
  */
 
 const backBtn = document.getElementById("back-btn") as HTMLButtonElement;
@@ -29,7 +29,77 @@ const artistTracksGrid = document.getElementById(
   "artist-tracks",
 ) as HTMLElement;
 
+const ICON_PLAY = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.14v14l11-7-11-7z"/></svg>`;
+const ICON_SHUFFLE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22"/><path d="m18 2 4 4-4 4"/><path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2"/><path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8"/><path d="m18 14 4 4-4 4"/></svg>`;
+const ICON_ARTIST = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`;
+
 let currentArtist: ArtistData | null = null;
+let heroReady = false;
+let artistHeaderEl: HTMLElement | null = null;
+let artistHeroBg: HTMLElement | null = null;
+let artistHeroMeta: HTMLElement | null = null;
+let artistHeroActions: HTMLElement | null = null;
+let artistPlayBtn: HTMLButtonElement | null = null;
+let artistShuffleBtn: HTMLButtonElement | null = null;
+
+function pluralize(count: number, forms: [string, string, string]): string {
+  const n = Math.abs(count) % 100;
+  const n1 = n % 10;
+  if (n > 10 && n < 20) return `${count} ${forms[2]}`;
+  if (n1 > 1 && n1 < 5) return `${count} ${forms[1]}`;
+  if (n1 === 1) return `${count} ${forms[0]}`;
+  return `${count} ${forms[2]}`;
+}
+
+/** Превращает стандартную шапку .artist-header в современный hero-баннер. */
+function ensureArtistHero(): void {
+  if (heroReady) return;
+  heroReady = true;
+
+  artistHeaderEl = artistNameEl.closest(".artist-header") as HTMLElement | null;
+  if (!artistHeaderEl) return;
+
+  artistHeroBg = document.createElement("div");
+  artistHeroBg.className = "artist-hero-bg";
+
+  const photoWrap = document.createElement("div");
+  photoWrap.className = "artist-photo-wrap";
+
+  const photoFallback = document.createElement("div");
+  photoFallback.className = "artist-photo-fallback";
+  photoFallback.innerHTML = ICON_ARTIST;
+
+  artistHeaderEl.insertBefore(artistHeroBg, artistPhotoEl);
+  artistHeaderEl.insertBefore(photoWrap, artistPhotoEl);
+  photoWrap.append(photoFallback, artistPhotoEl);
+
+  const info = document.createElement("div");
+  info.className = "artist-hero-info";
+
+  const badge = document.createElement("span");
+  badge.className = "artist-hero-badge";
+  badge.innerHTML = `${ICON_ARTIST}<span>Исполнитель</span>`;
+
+  artistHeroMeta = document.createElement("div");
+  artistHeroMeta.className = "artist-hero-meta";
+
+  artistHeroActions = document.createElement("div");
+  artistHeroActions.className = "artist-hero-actions hidden";
+
+  artistPlayBtn = document.createElement("button");
+  artistPlayBtn.type = "button";
+  artistPlayBtn.className = "auth-btn btn-with-icon artist-play-all-btn";
+  artistPlayBtn.innerHTML = `${ICON_PLAY}<span>Слушать</span>`;
+
+  artistShuffleBtn = document.createElement("button");
+  artistShuffleBtn.type = "button";
+  artistShuffleBtn.className = "share-btn btn-with-icon artist-shuffle-btn";
+  artistShuffleBtn.innerHTML = `${ICON_SHUFFLE}<span>Перемешать</span>`;
+
+  artistHeroActions.append(artistPlayBtn, artistShuffleBtn);
+  artistHeaderEl.appendChild(info);
+  info.append(badge, artistNameEl, artistHeroMeta, artistHeroActions);
+}
 
 /** Обложки альбомов MusicBrainz резолвятся лениво, по одной. */
 async function loadLazyCover(album: AlbumSummary, card: HTMLElement): Promise<void> {
@@ -61,7 +131,8 @@ async function loadLazyCover(album: AlbumSummary, card: HTMLElement): Promise<vo
       wrap.appendChild(badge);
     }
   } catch {
-    card.querySelector(".no-cover")?.replaceChildren("Нет обложки");
+    const noCover = card.querySelector(".no-cover");
+    if (noCover) noCover.textContent = "Нет обложки";
   }
 }
 
@@ -76,8 +147,7 @@ function renderAlbums(container: HTMLElement, albums: AlbumSummary[]): void {
     const badge = album.coverSource
       ? `<span class="badge badge-${album.coverSource}">${album.coverSource === "caa" ? "CAA" : "Deezer"}</span>`
       : "";
-    card.innerHTML = `
-      <div class="cover-wrap">${cover}${badge}</div>
+    card.innerHTML = `<div class="cover-wrap">${cover}${badge}</div>
       <div class="card-body">
         <div class="card-title" title="${album.title}">${album.title}</div>
         <div class="card-meta">${album.date ? album.date.slice(0, 4) : ""}</div>
@@ -93,11 +163,57 @@ function renderAlbums(container: HTMLElement, albums: AlbumSummary[]): void {
 }
 
 function showArtistView(data: ArtistData): void {
+  ensureArtistHero();
   artistNameEl.textContent = data.name;
-  artistPhotoEl.style.visibility = data.photo ? "visible" : "hidden";
-  if (data.photo) artistPhotoEl.src = data.photo;
-  artistStatus.classList.add("hidden");
 
+  if (data.photo) {
+    artistPhotoEl.src = data.photo;
+    artistPhotoEl.style.visibility = "visible";
+    artistHeaderEl?.classList.add("has-photo");
+    if (artistHeroBg) {
+      artistHeroBg.style.backgroundImage = `url("${data.photo.replace(/"/g, '\\"')}")`;
+    }
+  } else {
+    artistPhotoEl.removeAttribute("src");
+    artistPhotoEl.style.visibility = "hidden";
+    artistHeaderEl?.classList.remove("has-photo");
+    if (artistHeroBg) artistHeroBg.style.backgroundImage = "";
+  }
+
+  if (artistHeroMeta) {
+    const parts: string[] = [];
+    if (data.albums.length > 0) {
+      parts.push(pluralize(data.albums.length, ["альбом", "альбома", "альбомов"]));
+    }
+    if (data.tracks.length > 0) {
+      parts.push(pluralize(data.tracks.length, ["трек", "трека", "треков"]));
+    }
+    artistHeroMeta.textContent = parts.join(" · ");
+  }
+
+  if (artistHeroActions && artistPlayBtn && artistShuffleBtn) {
+    if (data.tracks.length > 0) {
+      artistHeroActions.classList.remove("hidden");
+      artistPlayBtn.onclick = () =>
+        selectTrack(data.tracks[0], {
+          queue: data.tracks,
+          queueIndex: 0,
+          queueLabel: data.name,
+        });
+      artistShuffleBtn.onclick = () => {
+        const idx = Math.floor(Math.random() * data.tracks.length);
+        selectTrack(data.tracks[idx], {
+          queue: data.tracks,
+          queueIndex: idx,
+          queueLabel: data.name,
+        });
+      };
+    } else {
+      artistHeroActions.classList.add("hidden");
+    }
+  }
+
+  artistStatus.classList.add("hidden");
   if (data.albums.length > 0) {
     artistAlbumsTitle.classList.remove("hidden");
     renderAlbums(artistAlbumsGrid, data.albums);
@@ -124,10 +240,15 @@ function showArtistView(data: ArtistData): void {
 }
 
 export async function openArtist(name: string): Promise<void> {
+  ensureArtistHero();
   showView("artist-view");
-
   artistNameEl.textContent = name;
   artistPhotoEl.style.visibility = "hidden";
+  artistHeaderEl?.classList.remove("has-photo");
+  if (artistHeroBg) artistHeroBg.style.backgroundImage = "";
+  if (artistHeroMeta) artistHeroMeta.textContent = "";
+  artistHeroActions?.classList.add("hidden");
+
   artistStatus.classList.remove("hidden");
   artistStatus.textContent = "Загружаю исполнителя…";
   artistAlbumsTitle.classList.add("hidden");
@@ -146,6 +267,7 @@ export async function openArtist(name: string): Promise<void> {
 }
 
 export function initArtistPage(): void {
+  ensureArtistHero();
   backBtn.addEventListener("click", () => showView("main-view"));
   // Возврат со страницы альбома: данные закэшированы — рендер мгновенный.
   navBus.on("artist:show-cached", (data) => {

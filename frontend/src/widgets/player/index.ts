@@ -48,6 +48,7 @@ import type { LyricLine } from "../../shared/lib/lrc";
 import { formatGameTime } from "../../shared/lib/format";
 import { Bus } from "../../shared/lib/bus";
 import { navBus } from "../../shared/lib/nav";
+import { openArtist } from "../../pages/artist";
 import type { Track } from "../../shared/api/types";
 
 /**
@@ -105,6 +106,28 @@ const seekTotal = document.getElementById("seek-total") as HTMLElement;
 let currentTrack: Track | null = null;
 let syncedLines: LyricLine[] = [];
 let lastTimeupdate: number | null = null;
+
+/** Текст текущего трека: единое состояние для панели и полноэкранного режима. */
+let lyricsData: {
+  synced: LyricLine[] | null;
+  plain: string | null;
+  instrumental: boolean;
+} = { synced: null, plain: null, instrumental: false };
+
+// Полноэкранный экран текста («Т»): элемент создаётся в initPlayer().
+let lyricsScreenEl: HTMLElement | null = null;
+let lsLyricsEl: HTMLElement | null = null;
+
+/** Заполнить обложку/название/исполнителя на полноэкранном экране текста. */
+function fillLyricsScreenMeta(): void {
+  if (!lyricsScreenEl || !currentTrack) return;
+  const cover = lyricsScreenEl.querySelector<HTMLImageElement>(".ls-cover");
+  if (cover) cover.src = currentTrack.coverUrl || "";
+  const title = lyricsScreenEl.querySelector(".ls-title");
+  if (title) title.textContent = currentTrack.title;
+  const artist = lyricsScreenEl.querySelector(".ls-artist");
+  if (artist) artist.textContent = currentTrack.artist;
+}
 
 /**
  * Поток /api/stream не знает свою длину (ffmpeg транскодирует на лету), поэтому
@@ -322,6 +345,12 @@ function updateLikeBtn(): void {
   const liked = currentTrack != null && isLiked(currentTrack);
   likeBtn.classList.toggle("liked", liked);
   likeBtn.innerHTML = liked ? ICON_HEART_FILLED : ICON_HEART_OUTLINE;
+  // Сердечко на полноэкранном экране текста дублирует состояние.
+  const lsLike = lyricsScreenEl?.querySelector(".ls-like");
+  if (lsLike) {
+    lsLike.classList.toggle("liked", liked);
+    lsLike.innerHTML = liked ? ICON_HEART_FILLED : ICON_HEART_OUTLINE;
+  }
 }
 
 /** Подсветка иконки скачивания: жёлтая, если трек уже в «Скачанном». */
@@ -342,18 +371,47 @@ export function refreshDownloadBtn(): void {
 
 function updateSyncLabel(): void {
   syncValueEl.textContent = `${totalOffset().toFixed(1)}с`;
+  const lsVal = lyricsScreenEl?.querySelector(".ls-sync-value");
+  if (lsVal) lsVal.textContent = syncValueEl.textContent;
 }
 
 function updateHighlight(): void {
   if (syncedLines.length === 0) return;
   const active = activeLineIndex(syncedLines, displayTimeSec());
-  lyricsEl
-    .querySelectorAll("p.active")
-    .forEach((p) => p.classList.remove("active"));
-  if (active >= 0) {
-    const el = lyricsEl.querySelector(`p[data-line="${active}"]`);
-    el?.classList.add("active");
-    el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  const roots: HTMLElement[] = [lyricsEl];
+  // Скрытый экран не подсвечиваем и не скроллим.
+  if (
+    lsLyricsEl &&
+    lyricsScreenEl &&
+    !lyricsScreenEl.classList.contains("hidden")
+  ) {
+    roots.push(lsLyricsEl);
+  }
+  for (const root of roots) {
+    root
+      .querySelectorAll("p.active")
+      .forEach((p) => p.classList.remove("active"));
+    if (active >= 0) {
+      const el = root.querySelector(`p[data-line="${active}"]`);
+      el?.classList.add("active");
+      el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }
+}
+
+/** Отрисовать текущий текст в контейнер (панель или полноэкранный режим). */
+function renderLyricsInto(el: HTMLElement): void {
+  if (lyricsData.synced) {
+    el.innerHTML = lyricsData.synced
+      .map((l, i) => `<p data-line="${i}">${l.text}</p>`)
+      .join("");
+  } else if (lyricsData.plain) {
+    el.innerHTML = lyricsData.plain
+      .split("\n")
+      .map((l) => `<p>${l || "&nbsp;"}</p>`)
+      .join("");
+  } else {
+    el.innerHTML = `<p class="muted">${lyricsData.instrumental ? "Инструментал" : "Текст не найден"}</p>`;
   }
 }
 
@@ -361,25 +419,26 @@ async function loadLyrics(track: Track): Promise<void> {
   try {
     const data = await trackApi.getLyrics(track);
     setRefDuration(data.refDuration ?? null);
+    lyricsData = {
+      synced: data.synced ? parseLrc(data.synced) : null,
+      plain: data.plain ?? null,
+      instrumental: data.instrumental ?? false,
+    };
+    syncedLines = lyricsData.synced ?? [];
+    renderLyricsInto(lyricsEl);
+    if (lsLyricsEl) renderLyricsInto(lsLyricsEl);
 
-    if (data.synced) {
-      syncedLines = parseLrc(data.synced);
-      lyricsEl.innerHTML = syncedLines
-        .map((l, i) => `<p data-line="${i}">${l.text}</p>`)
-        .join("");
+    if (lyricsData.synced) {
       panelState.textContent = "Текст синхронизирован · подключаю поток…";
-    } else if (data.plain) {
-      lyricsEl.innerHTML = data.plain
-        .split("\n")
-        .map((l) => `<p>${l || "&nbsp;"}</p>`)
-        .join("");
+    } else if (lyricsData.plain) {
       panelState.textContent = "Текст без синхронизации · подключаю поток…";
     } else {
-      lyricsEl.innerHTML = `<p class="muted">${data.instrumental ? "Инструментал" : "Текст не найден"}</p>`;
       panelState.textContent = "Подключаю поток…";
     }
   } catch {
+    lyricsData = { synced: null, plain: null, instrumental: false };
     lyricsEl.innerHTML = `<p class="muted">Не удалось загрузить текст</p>`;
+    if (lsLyricsEl) lsLyricsEl.innerHTML = lyricsEl.innerHTML;
   }
 }
 
@@ -402,6 +461,9 @@ function applyTrack(track: Track, srcOverride?: string): void {
   panelState.textContent = "Загружаю текст…";
   lyricsEl.innerHTML = "";
   syncedLines = [];
+  lyricsData = { synced: null, plain: null, instrumental: false };
+  if (lsLyricsEl) lsLyricsEl.innerHTML = "";
+  fillLyricsScreenMeta();
   // Ручная подстройка запоминается для каждого трека отдельно.
   resetSync(track.artist, track.title);
   updateSyncLabel();
@@ -473,6 +535,10 @@ const ICON_PAUSE = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="tr
 const ICON_MINIMIZE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="m14 10 7-7"/><path d="m3 21 7-7"/></svg>`;
 const ICON_EXPAND = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>`;
 
+const ICON_VOLUME_HIGH = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3z"/><path d="M16 8.83a4.5 4.5 0 0 1 0 6.34"/><path d="M18.8 6.1a8 8 0 0 1 0 11.8"/></svg>`;
+const ICON_VOLUME_LOW = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3z"/><path d="M16.5 12a4.5 4.5 0 0 0-2.6-4.08v8.16A4.5 4.5 0 0 0 16.5 12z"/></svg>`;
+const ICON_VOLUME_MUTED = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3z"/><path d="m16 9 5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+
 const MODE_ICONS: Record<string, string> = {
   off: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>`,
   one: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/><path d="M11 10h1v4"/></svg>`,
@@ -497,6 +563,13 @@ function updateQueueButtons(): void {
   modeBtn.title = MODE_TITLES[mode] ?? MODE_TITLES.off;
   waveControlsEl.classList.toggle("hidden", !wave);
   wavePanelPrev.disabled = !canGoPrev();
+  // На экране текста ‹ › не гасим из-за пустой очереди —
+  // там есть ленивая подгрузка (goScreenPrev/goScreenNext).
+  // Недоступны только в режиме волны (у волны свои кнопки).
+  const lsPrev = lyricsScreenEl?.querySelector<HTMLButtonElement>(".ls-prev");
+  const lsNext = lyricsScreenEl?.querySelector<HTMLButtonElement>(".ls-next");
+  if (lsPrev) lsPrev.disabled = wave;
+  if (lsNext) lsNext.disabled = wave;
 }
 
 let playlistMenu!: { toggle: () => void; hide: () => void };
@@ -512,16 +585,196 @@ export function initPlayer(): void {
     getTrack: () => currentTrack,
   });
 
+  // --- Клик по исполнителю в панели: переход на его страницу ---
+  // Прямой импорт вместо события шины: pages/artist сам тянет selectTrack
+  // из этого модуля, но цикл на уровне функций безопасен — связывание
+  // происходит в рантайме, а не при загрузке модулей.
+  panelArtist.classList.add("panel-artist-link");
+  panelArtist.title = "Перейти к исполнителю";
+  panelArtist.addEventListener("click", () => {
+    const name = currentTrack?.artist?.trim();
+    if (!name) return;
+    void openArtist(name);
+  });
+
+  // --- Громкость: кнопка-переключатель + ползунок, раскрывающийся при наведении ---
+  const volumeBtn = document.getElementById(
+    "volume-btn",
+  ) as HTMLButtonElement | null;
+  const volumeSlider = document.getElementById(
+    "volume-slider",
+  ) as HTMLInputElement | null;
+
+  if (volumeBtn && volumeSlider) {
+    const VOLUME_KEY = "tuneroom-volume";
+    let lastVolume = 1;
+
+    const renderVolume = (): void => {
+      const v = audio.muted ? 0 : audio.volume;
+      const pct = Math.round(v * 100);
+      volumeSlider.value = String(pct);
+      volumeSlider.style.setProperty("--vol", `${pct}%`);
+      volumeBtn.innerHTML =
+        v === 0
+          ? ICON_VOLUME_MUTED
+          : v < 0.5
+            ? ICON_VOLUME_LOW
+            : ICON_VOLUME_HIGH;
+      volumeBtn.title = v === 0 ? "Включить звук" : `Громкость: ${pct}%`;
+    };
+
+    volumeSlider.addEventListener("input", () => {
+      audio.muted = false;
+      const v = Math.min(Math.max(Number(volumeSlider.value) / 100, 0), 1);
+      audio.volume = v;
+      if (v > 0) {
+        lastVolume = v;
+        localStorage.setItem(VOLUME_KEY, String(v));
+      }
+      renderVolume();
+    });
+
+    volumeBtn.addEventListener("click", () => {
+      if (audio.muted || audio.volume === 0) {
+        audio.muted = false;
+        audio.volume = lastVolume > 0 ? lastVolume : 0.8;
+        localStorage.setItem(VOLUME_KEY, String(audio.volume));
+      } else {
+        lastVolume = audio.volume;
+        audio.muted = true;
+      }
+      renderVolume();
+    });
+
+    const savedVolume = Number(localStorage.getItem(VOLUME_KEY));
+    if (Number.isFinite(savedVolume) && savedVolume > 0) {
+      audio.volume = Math.min(savedVolume, 1);
+      lastVolume = audio.volume;
+    }
+    renderVolume();
+  }
+
+    // --- Полноэкранный экран текста песни (кнопка «Т») ---
+  // Слева — обложка, название, исполнитель, управление; справа — текст.
+  // Кнопки экрана кликают по «настоящим» кнопкам панели: вся логика
+  // (очередь, волна, лайк с авторизацией, подстройка синхронизации)
+  // остаётся в одном месте.
+  const lyricsScreenBtn = document.getElementById("lyrics-screen-btn");
+  const screen = document.createElement("div");
+  screen.id = "lyrics-screen";
+  screen.className = "lyrics-screen hidden";
+  screen.innerHTML = `
+    <button class="ls-close" type="button" title="Закрыть (Esc)" aria-label="Закрыть">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+    </button>
+    <div class="ls-left">
+      <img class="ls-cover" alt="Обложка" />
+      <div class="ls-title"></div>
+      <div class="ls-artist" title="Перейти к исполнителю"></div>
+      <div class="ls-controls">
+        <button class="ls-prev icon-btn" type="button" title="Предыдущий трек">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+        </button>
+        <button class="ls-play" type="button" title="Играть / пауза">
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" aria-hidden="true"><path d="M8 5.14v14l11-7-11-7z"/></svg>
+        </button>
+        <button class="ls-next icon-btn" type="button" title="Следующий трек">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 6h2v12h-2zm-2 6L5.5 6v12z"/></svg>
+        </button>
+        <button class="ls-like icon-btn" type="button" title="Мне нравится">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+        </button>
+      </div>
+      <div class="ls-sync" title="Подстройка синхронизации текста">
+        <button class="ls-sync-minus sync-btn" type="button" aria-label="Сдвиг текста назад">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>
+        </button>
+        <span class="ls-sync-value sync-value">0.0с</span>
+        <button class="ls-sync-plus sync-btn" type="button" aria-label="Сдвиг текста вперёд">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="ls-right">
+      <div class="ls-lyrics"></div>
+    </div>
+  `;
+  document.body.appendChild(screen);
+  lyricsScreenEl = screen;
+  lsLyricsEl = screen.querySelector(".ls-lyrics");
+
+  const openScreen = (): void => {
+    if (!currentTrack) return;
+    fillLyricsScreenMeta();
+    screen.classList.remove("hidden");
+    document.body.classList.add("lyrics-screen-open");
+  };
+  const closeScreen = (): void => {
+    screen.classList.add("hidden");
+    document.body.classList.remove("lyrics-screen-open");
+  };
+
+  lyricsScreenBtn?.addEventListener("click", () => {
+    if (screen.classList.contains("hidden")) openScreen();
+    else closeScreen();
+  });
+  screen.querySelector(".ls-close")?.addEventListener("click", closeScreen);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !screen.classList.contains("hidden")) {
+      closeScreen();
+    }
+  });
+    // ‹ › на экране текста: идём напрямую по очереди; если её ещё нет
+  // (трек из чарта/поиска), лениво поднимаем треки исполнителя и повторяем —
+  // иначе клик по disabled-кнопке панели просто глушился.
+  const goScreenPrev = (): void => {
+    if (isWaveActive() || !currentTrack) return;
+    if (hasPrev()) {
+      playQueuePrev();
+      return;
+    }
+    void loadArtistQueue(currentTrack).then(() => {
+      if (hasPrev()) playQueuePrev();
+    });
+  };
+  const goScreenNext = (): void => {
+    if (isWaveActive() || !currentTrack) return;
+    if (hasNext()) {
+      playQueueNext();
+      return;
+    }
+    void loadArtistQueue(currentTrack).then(() => {
+      if (hasNext()) playQueueNext();
+    });
+  };
+  screen.querySelector(".ls-prev")?.addEventListener("click", goScreenPrev);
+  screen.querySelector(".ls-next")?.addEventListener("click", goScreenNext);
+  screen.querySelector(".ls-play")?.addEventListener("click", () => playBtn.click());
+  screen.querySelector(".ls-like")?.addEventListener("click", () => likeBtn.click());
+  screen.querySelector(".ls-sync-minus")?.addEventListener("click", () => syncMinusBtn.click());
+  screen.querySelector(".ls-sync-plus")?.addEventListener("click", () => syncPlusBtn.click());
+  screen.querySelector(".ls-artist")?.addEventListener("click", () => {
+    const name = currentTrack?.artist?.trim();
+    if (!name) return;
+    void openArtist(name);
+  });
+
   playBtn.addEventListener("click", () => {
     if (audio.paused) void audio.play();
     else audio.pause();
   });
+    const syncScreenPlayIcon = (): void => {
+    const lsPlay = lyricsScreenEl?.querySelector(".ls-play");
+    if (lsPlay) lsPlay.innerHTML = audio.paused ? ICON_PLAY : ICON_PAUSE;
+  };
   audio.addEventListener("play", () => {
     playBtn.innerHTML = ICON_PAUSE;
+    syncScreenPlayIcon();
     playerEvents.emit("playing", undefined);
   });
   audio.addEventListener("pause", () => {
     playBtn.innerHTML = ICON_PLAY;
+    syncScreenPlayIcon();
   });
   // Ошибка загрузки/декодирования (битый поток, 502 от /api/stream):
   // сообщаем снаружи — «Волна» по этому событию пропускает трек.
@@ -737,6 +990,8 @@ export function initPlayer(): void {
 
       playlistMenu.hide();
       panel.classList.add("hidden");
+      screen.classList.add("hidden");
+      document.body.classList.remove("lyrics-screen-open");
       panel.classList.remove("minimized", "collapsed");
       document.body.classList.remove("panel-is-collapsed", "panel-is-minimized");
 

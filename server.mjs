@@ -1,4 +1,5 @@
 /**
+ * server.mjs
  * Веб-сервер агрегатора музыкальных API.
  *
  *   GET  /api/chart    — топ-20 Deezer Chart
@@ -934,7 +935,8 @@ function sanitizeDetails(input, maxLen) {
   if (!Array.isArray(input)) return null;
   const out = [];
   for (const d of input.slice(0, maxLen)) {
-    const ms = Number(d?.ms);
+    const raw = d?.ms;
+    const ms = raw == null || raw === "" ? NaN : Number(raw);
     out.push({
       title: String(d?.title ?? "").slice(0, 300),
       artist: String(d?.artist ?? "").slice(0, 300),

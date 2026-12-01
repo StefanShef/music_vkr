@@ -1,3 +1,4 @@
+//frontend\src\shared\ui\song-results.ts
 import type { SongResult } from "../api/types";
 
 /**
