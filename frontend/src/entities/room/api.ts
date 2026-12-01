@@ -4,7 +4,7 @@ import {
   apiPatch,
   apiPost,
 } from "../../shared/api/client";
-import type { RoomDetails, RoomsList } from "../../shared/api/types";
+import type { RoomDetails, RoomsList, SongResult } from "../../shared/api/types";
 
 /** API комнат «Угадай мелодию». */
 export const roomApi = {
@@ -19,6 +19,6 @@ export const roomApi = {
     apiPost<{ clipUrl: string }>(`/api/rooms/${roomId}/clip`, { track }),
   saveResult: (
     roomId: number,
-    result: { guessed: number; missed: number; durationMs: number },
+    result: { guessed: number; missed: number; durationMs: number; details?: SongResult[] },
   ) => apiPost<{ ok: boolean }>(`/api/rooms/${roomId}/result`, result),
 };

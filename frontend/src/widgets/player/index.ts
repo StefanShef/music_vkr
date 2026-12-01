@@ -45,6 +45,7 @@ import {
 } from "../../features/wave-session/model";
 import { parseLrc } from "../../shared/lib/lrc";
 import type { LyricLine } from "../../shared/lib/lrc";
+import { formatGameTime } from "../../shared/lib/format";
 import { Bus } from "../../shared/lib/bus";
 import { navBus } from "../../shared/lib/nav";
 import type { Track } from "../../shared/api/types";
@@ -94,10 +95,220 @@ const wavePanelNeutral = document.getElementById(
 const wavePanelLike = document.getElementById(
   "wave-panel-like",
 ) as HTMLButtonElement;
+const seekbar = document.getElementById("seekbar") as HTMLElement;
+const seekBuffered = document.getElementById("seek-buffered") as HTMLElement;
+const seekPlayed = document.getElementById("seek-played") as HTMLElement;
+const seekHandle = document.getElementById("seek-handle") as HTMLElement;
+const seekCurrent = document.getElementById("seek-current") as HTMLElement;
+const seekTotal = document.getElementById("seek-total") as HTMLElement;
 
 let currentTrack: Track | null = null;
 let syncedLines: LyricLine[] = [];
 let lastTimeupdate: number | null = null;
+
+/**
+ * Поток /api/stream не знает свою длину (ffmpeg транскодирует на лету), поэтому
+ * масштаб линии берём из метаданных трека. При серверной перемотке (ffmpeg -ss)
+ * поток перезапускается с нуля — baseOffsetSec хранит, с какой секунды трека
+ * идёт текущий поток; показываемое время = baseOffsetSec + audio.currentTime.
+ */
+let baseOffsetSec = 0;
+let seekDragging = false;
+let seekDragFrac = 0;
+
+/** Длительность трека: из аудио, если известна, иначе из метаданных. */
+function getDurationSec(): number {
+  if (Number.isFinite(audio.duration) && audio.duration > 0) {
+    return audio.duration;
+  }
+  const ms = currentTrack?.durationMs;
+  return ms && ms > 0 ? ms / 1000 : NaN;
+}
+
+function displayTimeSec(): number {
+  return baseOffsetSec + audio.currentTime;
+}
+
+/** До какой секунды трека уже получен поток (доступно для перемотки). */
+function bufferedEndSec(): number {
+  const b = audio.buffered;
+  return b.length > 0 ? baseOffsetSec + b.end(b.length - 1) : baseOffsetSec;
+}
+
+function renderSeekbar(): void {
+  const dur = getDurationSec();
+  const played = seekDragging ? seekDragFrac * dur : displayTimeSec();
+  // Если длительность неизвестна — масштаб по самой дальней точке буфера.
+  const scale =
+    Number.isFinite(dur) && dur > 0
+      ? dur
+      : Math.max(displayTimeSec(), bufferedEndSec(), 1);
+  const playedPct = Math.min((played / scale) * 100, 100);
+  const bufferedPct = Math.min((bufferedEndSec() / scale) * 100, 100);
+  seekPlayed.style.width = `${playedPct}%`;
+  seekHandle.style.left = `${playedPct}%`;
+  seekBuffered.style.width = `${bufferedPct}%`;
+  seekCurrent.textContent = formatGameTime(played * 1000);
+  seekTotal.textContent =
+    Number.isFinite(dur) && dur > 0 ? formatGameTime(dur * 1000) : "—";
+  seekbar.setAttribute("aria-valuenow", String(Math.round(playedPct)));
+}
+
+function fracFromPointer(e: PointerEvent): number {
+  const rect = seekbar.getBoundingClientRect();
+  if (rect.width <= 0) return 0;
+  return Math.min(Math.max((e.clientX - rect.left) / rect.width, 0), 1);
+}
+
+/** Перемотка на долю трека: внутри буфера — мгновенно, дальше — через сервер. */
+function seekToFraction(frac: number): void {
+  if (!currentTrack) return;
+  const dur = getDurationSec();
+  if (!Number.isFinite(dur) || dur <= 0) return;
+  const target = Math.min(Math.max(frac, 0) * dur, dur - 0.5);
+  // 1) Цель в уже полученной части потока — перематывает сам браузер.
+  const s = audio.seekable;
+  for (let i = 0; i < s.length; i += 1) {
+    const start = baseOffsetSec + s.start(i);
+    const end = baseOffsetSec + s.end(i);
+    if (target >= start - 0.5 && target <= end) {
+      audio.currentTime = Math.max(
+        s.start(i),
+        Math.min(target - baseOffsetSec, s.end(i)),
+      );
+      return;
+    }
+  }
+  // 2) Цель за пределами полученного — перезапускаем стрим с ffmpeg -ss.
+  if (isWaveBlob) return; // blob волны полностью seekable, сюда не попадём
+  baseOffsetSec = target;
+  void downloadAndPlay(currentTrack, undefined, target);
+}
+
+/* --- Прогрессивная докачка потока через MediaSource (MSE) --- *
+ * Обычный <audio src=/api/stream> буферизует только небольшой запас вперёд.
+ * Здесь мы сами тянем поток fetch'ем и скармливаем чанки в SourceBuffer:
+ * буфер растёт, пока трек не докачается целиком — светлая полоса на линии
+ * доходит до конца, и вся полученная часть доступна для перемотки. */
+
+let mseAbort: AbortController | null = null;
+let mseObjectUrl: string | null = null;
+let isWaveBlob = false; // текущий src — готовый blob от «Волны»
+
+/** Остановить фоновую докачку (смена трека, закрытие панели). */
+function stopMse(): void {
+  mseAbort?.abort();
+  mseAbort = null;
+  if (mseObjectUrl) {
+    URL.revokeObjectURL(mseObjectUrl);
+    mseObjectUrl = null;
+  }
+}
+
+/**
+ * Проигрывание потока через MSE. Возвращает false, если MSE недоступен
+ * или поток упал — тогда вызывающий код откатывается на обычный src.
+ * При штатной отмене (смена трека) возвращает true: fallback не нужен.
+ */
+async function playViaMse(url: string): Promise<boolean> {
+  if (
+    typeof MediaSource === "undefined" ||
+    !MediaSource.isTypeSupported("audio/mpeg")
+  ) {
+    return false;
+  }
+  stopMse();
+  const ctrl = new AbortController();
+  mseAbort = ctrl;
+  const ms = new MediaSource();
+  mseObjectUrl = URL.createObjectURL(ms);
+  audio.src = mseObjectUrl;
+  try {
+    await new Promise<void>((resolve) => {
+      ms.addEventListener("sourceopen", () => resolve(), { once: true });
+    });
+    const sb = ms.addSourceBuffer("audio/mpeg");
+    const resp = await fetch(url, { signal: ctrl.signal });
+    if (!resp.ok || !resp.body) throw new Error(`HTTP ${resp.status}`);
+    const reader = resp.body.getReader();
+    const pending: Uint8Array[] = [];
+    let streamDone = false;
+    let started = false;
+    const pump = () => {
+      if (sb.updating) return;
+      const chunk = pending.shift();
+      if (chunk) {
+        try {
+          sb.appendBuffer(chunk as BufferSource);
+        } catch {
+          // Буфер переполнен (QuotaExceeded) — вернём чанк и повторим позже.
+          pending.unshift(chunk);
+          setTimeout(pump, 500);
+        }
+        return;
+      }
+      if (streamDone && ms.readyState === "open") {
+        try {
+          ms.endOfStream(); // после этого audio.duration станет точной
+        } catch {
+          /* уже закрыт */
+        }
+      }
+    };
+    sb.addEventListener("updateend", pump);
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) {
+        streamDone = true;
+        pump();
+        break;
+      }
+      if (value?.length) {
+        pending.push(value);
+        pump();
+      }
+      // Стартуем, как только накопилось чуть больше полусекунды звука.
+      if (
+        !started &&
+        audio.buffered.length > 0 &&
+        audio.buffered.end(audio.buffered.length - 1) > 0.5
+      ) {
+        started = true;
+        await audio.play();
+      }
+    }
+    if (!started) await audio.play(); // очень короткий трек
+    return true;
+  } catch (err) {
+    if (ctrl.signal.aborted) return true; // смена трека — это не ошибка
+    console.warn("MSE-стрим не удался, откат на обычный поток:", err);
+    stopMse();
+    return false;
+  }
+}
+
+async function downloadAndPlay(track: Track, srcOverride?: string, seekSec = 0): Promise<void> {
+  try {
+    // Потоковое воспроизведение: файл не скачивается. MSE докачивает трек
+    // до конца в фоне; Волна может передать готовый blob-URL (srcOverride)
+    // для мгновенного старта. seekSec>0 — серверная перемотка (ffmpeg -ss).
+    isWaveBlob = !!srcOverride;
+    let mseStarted = false;
+    if (srcOverride) {
+      stopMse();
+      audio.src = srcOverride;
+    } else {
+      const url = trackApi.streamUrl(track, seekSec);
+      mseStarted = await playViaMse(url);
+      if (!mseStarted) audio.src = url; // браузер без MSE — обычный поток
+    }
+    playBtn.disabled = false;
+    panelState.textContent = "";
+    if (!mseStarted) await audio.play();
+  } catch (err) {
+    panelState.textContent = `Аудио: ${err instanceof Error ? err.message : String(err)}`;
+  }
+}
 
 export function getCurrentTrack(): Track | null {
   return currentTrack;
@@ -135,7 +346,7 @@ function updateSyncLabel(): void {
 
 function updateHighlight(): void {
   if (syncedLines.length === 0) return;
-  const active = activeLineIndex(syncedLines, audio.currentTime);
+  const active = activeLineIndex(syncedLines, displayTimeSec());
   lyricsEl
     .querySelectorAll("p.active")
     .forEach((p) => p.classList.remove("active"));
@@ -172,24 +383,12 @@ async function loadLyrics(track: Track): Promise<void> {
   }
 }
 
-async function downloadAndPlay(track: Track, srcOverride?: string): Promise<void> {
-  try {
-    // Потоковое воспроизведение: файл не скачивается, браузер играет
-    // MP3-поток по мере поступления (см. /api/stream). Волна может передать
-    // готовый blob-URL (srcOverride) для мгновенного старта.
-    audio.src = srcOverride ?? trackApi.streamUrl(track);
-    playBtn.disabled = false;
-    panelState.textContent = "";
-    await audio.play();
-  } catch (err) {
-    panelState.textContent = `Аудио: ${err instanceof Error ? err.message : String(err)}`;
-  }
-}
-
 /** Отрисовка и воспроизведение трека без смены контекста (очереди/волны). */
 function applyTrack(track: Track, srcOverride?: string): void {
   const prevTrack = currentTrack;
   currentTrack = track;
+  baseOffsetSec = 0; // новый трек — поток с самого начала
+  renderSeekbar();
   updateLikeBtn();
   updateDownloadBtn();
   playlistMenu.hide();
@@ -350,6 +549,7 @@ export function initPlayer(): void {
   });
 
   audio.addEventListener("timeupdate", () => {
+    renderSeekbar();
     updateHighlight();
     if (!getCurrentUser() || !currentTrack) {
       lastTimeupdate = audio.currentTime;
@@ -358,6 +558,54 @@ export function initPlayer(): void {
     tickTimeupdate(lastTimeupdate, audio.currentTime);
     lastTimeupdate = audio.currentTime;
     if (shouldFlush()) void flushListen(currentTrack);
+  });
+
+  // Обновление шкалы буфера/позиции по событиям загрузки.
+  audio.addEventListener("progress", renderSeekbar);
+  audio.addEventListener("durationchange", renderSeekbar);
+  audio.addEventListener("loadedmetadata", renderSeekbar);
+  audio.addEventListener("emptied", renderSeekbar);
+
+  // Перетаскивание ползунка (pointer capture — работает и мышью, и тачем).
+  seekbar.addEventListener("pointerdown", (e) => {
+    if (!currentTrack) return;
+    seekDragging = true;
+    seekbar.classList.add("dragging");
+    seekbar.setPointerCapture(e.pointerId);
+    seekDragFrac = fracFromPointer(e);
+    renderSeekbar();
+  });
+  seekbar.addEventListener("pointermove", (e) => {
+    if (!seekDragging) return;
+    seekDragFrac = fracFromPointer(e);
+    renderSeekbar();
+  });
+  seekbar.addEventListener("pointerup", (e) => {
+    if (!seekDragging) return;
+    seekDragging = false;
+    seekbar.classList.remove("dragging");
+    seekToFraction(fracFromPointer(e));
+    renderSeekbar();
+  });
+  seekbar.addEventListener("pointercancel", () => {
+    seekDragging = false;
+    seekbar.classList.remove("dragging");
+    renderSeekbar();
+  });
+  // Клавиатура: стрелки ±5с, Home/End — в начало/конец.
+  seekbar.addEventListener("keydown", (e) => {
+    if (!currentTrack) return;
+    const dur = getDurationSec();
+    if (!Number.isFinite(dur) || dur <= 0) return;
+    let target: number | null = null;
+    if (e.key === "ArrowLeft") target = displayTimeSec() - 5;
+    else if (e.key === "ArrowRight") target = displayTimeSec() + 5;
+    else if (e.key === "Home") target = 0;
+    else if (e.key === "End") target = dur - 0.5;
+    if (target == null) return;
+    e.preventDefault();
+    seekToFraction(target / dur);
+    renderSeekbar();
   });
 
   audio.addEventListener("pause", () => void flushListen(currentTrack));
@@ -481,6 +729,7 @@ export function initPlayer(): void {
       lastTimeupdate = null;
       currentTrack = null;
 
+      stopMse();
       audio.pause();
       audio.removeAttribute("src");
       audio.load();

@@ -24,12 +24,15 @@ export const trackApi = {
     return apiGet<LyricsResult>(`/api/lyrics?${params}`);
   },
 
-  /** URL потокового воспроизведения (файл не скачивается). */
-  streamUrl: (track: Track) => {
+  /** URL потокового воспроизведения (файл не скачивается).
+   *  seekSec > 0 — серверная перемотка (ffmpeg -ss), поток начнётся с этой
+   *  секунды; используется, когда цель за пределами буфера. */
+  streamUrl: (track: Track, seekSec = 0) => {
     const params = new URLSearchParams({
       title: track.title,
       artist: track.artist ?? "",
     });
+    if (seekSec > 0) params.set("seek", String(Math.round(seekSec * 10) / 10));
     return `/api/stream?${params}`;
   },
 

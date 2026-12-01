@@ -176,6 +176,10 @@ CREATE TABLE IF NOT EXISTS room_results (
   PRIMARY KEY (room_id, user_id)
 );
 
+-- Поэтапный разбор прохождения: [{title, artist, ms}] — ms = время на
+-- угадывание трека (null — не угадал). Показывается на экране результатов.
+ALTER TABLE room_results ADD COLUMN IF NOT EXISTS details JSONB;
+
 -- --- Рекомендательная система (recsys_spec.md) ---
 
 CREATE EXTENSION IF NOT EXISTS vector;

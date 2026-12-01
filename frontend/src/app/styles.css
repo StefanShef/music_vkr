@@ -1208,6 +1208,7 @@ header {
 }
 
 .panel.minimized .panel-state,
+.panel.minimized .seekbar-row,
 .panel.minimized .sync-ctrl,
 .panel.minimized .wave-controls-panel,
 .panel.minimized #like-btn,
@@ -1261,6 +1262,113 @@ header {
   font-size: 12px;
   line-height: 1.3;
   margin-top: 2px;
+}
+
+/* --- Ползунок позиции трека (seekbar): полоса на верхней кромке панели --- */
+
+.seekbar-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  height: 14px;
+}
+
+/* Подсказки со временем — всплывают при наведении/перетаскивании. */
+.seek-time {
+  position: absolute;
+  top: 16px;
+  font-size: 11px;
+  color: #c6cbe0;
+  font-variant-numeric: tabular-nums;
+  background: rgba(18, 20, 28, 0.92);
+  border: 1px solid #2a3048;
+  border-radius: 6px;
+  padding: 1px 7px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+  user-select: none;
+}
+
+#seek-current {
+  left: 12px;
+}
+
+#seek-total {
+  right: 12px;
+}
+
+.seekbar-row:hover .seek-time,
+.seekbar-row:focus-within .seek-time,
+.seekbar-row:has(.seekbar.dragging) .seek-time {
+  opacity: 1;
+}
+
+.seekbar {
+  position: relative;
+  flex: 1;
+  height: 14px;
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
+}
+
+.seekbar::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 4px;
+  transform: translateY(-50%);
+  border-radius: 2px;
+  background: #232941;
+}
+
+.seek-buffered,
+.seek-played {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 4px;
+  width: 0;
+  transform: translateY(-50%);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+/* Светлая полоса — сколько потока уже получено и доступно для перемотки. */
+.seek-buffered {
+  background: rgba(126, 195, 226, 0.3);
+}
+
+.seek-played {
+  background: linear-gradient(90deg, #4f7cff, #7ec3e2);
+}
+
+.seek-handle {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+  transform: translate(-50%, -50%) scale(0);
+  transition: transform 0.15s ease;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.seekbar:hover .seek-handle,
+.seekbar:focus-visible .seek-handle,
+.seekbar.dragging .seek-handle {
+  transform: translate(-50%, -50%) scale(1);
 }
 
 .panel-title,
@@ -2019,10 +2127,142 @@ header {
   flex-shrink: 0;
 }
 
+/* --- Комнаты «Угадай мелодию» (в палитре сайта) --- */
+
+#rooms-view,
+#room-view,
+#game-view {
+  background: #12141c;
+  min-height: calc(100vh - 60px);
+  color: #e8eaf2;
+  padding-bottom: 32px;
+}
+
+#rooms-view .section-title,
+#room-view .section-title {
+  color: #e8eaf2;
+}
+
+/* Карточки комнат */
+.room-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+  padding: 12px 32px;
+}
+
+.room-card {
+  position: relative;
+  background: linear-gradient(160deg, #1b1f2e, #161a28);
+  border: 1px solid rgba(79, 124, 255, 0.22);
+  border-radius: 18px;
+  padding: 18px;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.room-card:hover {
+  border-color: rgba(79, 124, 255, 0.55);
+  box-shadow: 0 0 24px rgba(79, 124, 255, 0.14);
+}
+
+.room-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.room-card-badge {
+  background: rgba(79, 124, 255, 0.14);
+  border: 1px solid rgba(79, 124, 255, 0.35);
+  color: #7ec3e2;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 5px 10px;
+  border-radius: 8px;
+}
+
+.room-card-owner {
+  color: #8a90a6;
+  font-size: 13px;
+}
+
+.room-card-wave {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 56px;
+  margin: 16px 0 4px;
+}
+
+.wf-bar {
+  flex: 1;
+  background: linear-gradient(180deg, #7ec3e2, #4f7cff);
+  border-radius: 2px;
+  transform-origin: center;
+  min-width: 2px;
+}
+
+.room-card-title {
+  font-size: 20px;
+  font-weight: 700;
+  margin: 12px 0 6px;
+}
+
+.room-card-meta {
+  color: #8a90a6;
+  font-size: 14px;
+  margin-bottom: 16px;
+}
+
+.room-card-play {
+  width: 100%;
+  padding: 12px;
+  border: none;
+  border-radius: 12px;
+  background: #4f7cff;
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.room-card-play:hover {
+  background: #6290ff;
+  box-shadow: 0 0 15px rgba(79, 124, 255, 0.4);
+}
+
+.room-card-actions {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: flex;
+  gap: 6px;
+}
+
+.room-card-actions .share-btn,
+.room-card-actions .playlist-del {
+  margin: 0;
+  font-size: 12px;
+  padding: 5px 9px;
+}
+
+/* Страница комнаты */
 .play-room-btn {
   margin: 16px 32px 0;
   font-size: 16px;
   padding: 12px 28px;
+  background: #4f7cff;
+  color: #ffffff;
+  border: none;
+  font-weight: 700;
+}
+
+.play-room-btn:hover {
+  background: #6290ff;
+  box-shadow: 0 0 15px rgba(79, 124, 255, 0.4);
 }
 
 .leaderboard {
@@ -2036,6 +2276,7 @@ header {
   padding: 10px 14px;
   border-radius: 10px;
   background: #1b1f2e;
+  border: 1px solid rgba(79, 124, 255, 0.14);
   margin-bottom: 8px;
   font-size: 14px;
 }
@@ -2080,6 +2321,11 @@ header {
   flex-shrink: 0;
 }
 
+#my-result {
+  padding: 12px 32px;
+}
+
+/* Игра */
 .game-head {
   display: flex;
   justify-content: space-between;
@@ -2096,7 +2342,88 @@ header {
   font-size: 28px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: #ffd97e;
+  color: #7ec3e2;
+}
+
+.game-progress {
+  display: flex;
+  gap: 6px;
+  padding: 14px 32px 0;
+}
+
+.gp-seg {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: #232941;
+  transition: background 0.2s;
+}
+
+.gp-seg.done {
+  background: rgba(79, 124, 255, 0.45);
+}
+
+.gp-seg.active {
+  background: #4f7cff;
+}
+
+.game-title {
+  padding: 28px 32px 16px;
+  font-size: 28px;
+  font-weight: 800;
+  margin: 0;
+}
+
+.game-wave-wrap {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin: 0 32px;
+  padding: 22px;
+  background: linear-gradient(160deg, #1b1f2e, #161a28);
+  border: 1px solid rgba(79, 124, 255, 0.22);
+  border-radius: 18px;
+}
+
+.game-wave {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 90px;
+}
+
+.game-wave.playing .wf-bar {
+  animation: wfPulse 0.9s ease-in-out infinite;
+}
+
+@keyframes wfPulse {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+
+.game-playpause {
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 50%;
+  background: #4f7cff;
+  color: #ffffff;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.game-playpause svg {
+  width: 28px;
+  height: 28px;
+}
+
+.game-playpause:hover {
+  background: #6290ff;
+  box-shadow: 0 0 18px rgba(79, 124, 255, 0.45);
 }
 
 .game-status {
@@ -2132,12 +2459,157 @@ header {
 
 .game-search input:focus {
   border-color: #4f7cff;
+  box-shadow: 0 0 0 3px rgba(79, 124, 255, 0.16);
 }
 
 .game-hint {
   padding: 24px 32px;
-  color: #5a6078;
+  color: #6a7089;
   font-size: 13px;
+}
+
+/* Экран результатов и разбор по песням */
+.game-results {
+  padding: 24px 32px;
+}
+
+.gr-stats {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.gr-stat {
+  flex: 1;
+  background: #1b1f2e;
+  border: 1px solid rgba(79, 124, 255, 0.14);
+  border-radius: 14px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gr-stat-label {
+  color: #8a90a6;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.gr-stat-value {
+  font-size: 40px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.gr-stat-value.ok {
+  color: #7ee2a8;
+}
+
+.gr-stat-value.miss {
+  color: #ff5d7a;
+}
+
+.gr-table {
+  background: #1b1f2e;
+  border: 1px solid rgba(79, 124, 255, 0.14);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.gr-head,
+.gr-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+}
+
+.gr-head {
+  color: #6a7089;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.gr-row {
+  border-top: 1px solid rgba(79, 124, 255, 0.08);
+}
+
+.gr-row.ok {
+  background: rgba(126, 226, 168, 0.06);
+}
+
+.gr-row.miss {
+  background: rgba(255, 93, 122, 0.06);
+}
+
+.gr-track {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.gr-artist {
+  font-weight: 700;
+}
+
+.gr-title {
+  color: #8a90a6;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gr-badge {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 6px 12px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+
+.gr-row.ok .gr-badge {
+  background: rgba(126, 226, 168, 0.12);
+  border: 1px solid rgba(126, 226, 168, 0.35);
+  color: #7ee2a8;
+}
+
+.gr-row.miss .gr-badge {
+  background: rgba(255, 93, 122, 0.12);
+  border: 1px solid rgba(255, 93, 122, 0.35);
+  color: #ff8ba0;
+}
+
+.gr-points {
+  min-width: 52px;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #12141c;
+}
+
+.gr-row.ok .gr-points {
+  color: #7ee2a8;
+}
+
+.gr-row.miss .gr-points {
+  color: #ff8ba0;
+}
+
+.game-results .room-card-play {
+  margin-top: 20px;
+  width: auto;
+  padding: 12px 32px;
 }
 
 /* --- Режим «Волна» --- */

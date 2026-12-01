@@ -56,6 +56,8 @@ export interface LyricsResult {
 export interface SuggestItem {
   title: string;
   artist: string;
+  durationMs?: number | null;
+  coverUrl?: string | null;
 }
 
 export interface User {
@@ -162,12 +164,25 @@ export interface LeaderboardRow {
   durationMs: number;
 }
 
+/** Поэтапный результат одной песни: ms — время на угадывание, null — мимо. */
+export interface SongResult {
+  title: string;
+  artist: string;
+  ms: number | null;
+}
+
 export interface RoomDetails {
   id: number;
   name: string;
   ownerName: string;
   tracks: { title: string; artist: string }[];
   leaderboard: LeaderboardRow[];
+  myResult?: {
+    guessed: number;
+    missed: number;
+    durationMs: number;
+    details: SongResult[] | null;
+  } | null;
 }
 
 export interface RoomsList {

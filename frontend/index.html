@@ -266,9 +266,9 @@
       <div id="room-create-error" class="auth-error hidden"></div>
       <div id="rooms-status" class="status hidden"></div>
       <h2 id="my-rooms-title" class="section-title hidden">Мои комнаты</h2>
-      <div id="my-rooms-list" class="playlists-list"></div>
+      <div id="my-rooms-list" class="room-cards"></div>
       <h2 id="friend-rooms-title" class="section-title hidden">Комнаты друзей</h2>
-      <div id="friend-rooms-list" class="playlists-list"></div>
+      <div id="friend-rooms-list" class="room-cards"></div>
     </div>
 
     <div id="room-view" class="hidden">
@@ -285,6 +285,8 @@
       </button>
       <h2 id="leaderboard-title" class="section-title hidden">Лидеры</h2>
       <div id="leaderboard" class="leaderboard"></div>
+      <h2 id="my-result-title" class="section-title hidden">Мои результаты</h2>
+      <div id="my-result"></div>
     </div>
 
     <div id="game-view" class="hidden">
@@ -292,15 +294,26 @@
         <span id="game-counter" class="game-counter"></span>
         <span id="game-timer" class="game-timer">0:00</span>
       </div>
-      <div id="game-status" class="game-status"></div>
-      <div id="game-guess" class="game-guess hidden">
-        <div class="search-wrap game-search">
-          <input id="game-input" type="text" placeholder="Название или исполнитель…" autocomplete="off" />
-          <div id="game-suggest" class="suggest hidden"></div>
+      <div id="game-progress" class="game-progress"></div>
+      <div id="game-play-area">
+        <h2 class="game-title">Что сейчас играет?</h2>
+        <div class="game-wave-wrap">
+          <div id="game-wave" class="game-wave" aria-hidden="true"></div>
+          <button id="game-playpause" class="game-playpause" title="Стоп — угадать / слушать дальше">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.14v14l11-7-11-7z"/></svg>
+          </button>
         </div>
-        <button id="game-dontknow" class="share-btn">Не знаю</button>
+        <div id="game-status" class="game-status"></div>
+        <div id="game-guess" class="game-guess hidden">
+          <div class="search-wrap game-search">
+            <input id="game-input" type="text" placeholder="Название или исполнитель…" autocomplete="off" />
+            <div id="game-suggest" class="suggest hidden"></div>
+          </div>
+          <button id="game-dontknow" class="share-btn">Не знаю</button>
+        </div>
+        <div class="game-hint">Пробел — остановить отрывок и угадывать</div>
       </div>
-      <div class="game-hint">Пробел — остановить отрывок и угадывать</div>
+      <div id="game-results" class="game-results hidden"></div>
     </div>
 
     <div id="messenger-view" class="hidden">
@@ -342,6 +355,15 @@
 
   <!-- Нижняя панель: плеер + текст выбранного трека -->
   <aside id="panel" class="panel hidden">
+    <div class="seekbar-row">
+      <span id="seek-current" class="seek-time">0:00</span>
+      <div id="seekbar" class="seekbar" role="slider" aria-label="Позиция трека" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+        <div id="seek-buffered" class="seek-buffered"></div>
+        <div id="seek-played" class="seek-played"></div>
+        <div id="seek-handle" class="seek-handle"></div>
+      </div>
+      <span id="seek-total" class="seek-time">0:00</span>
+    </div>
     <div class="panel-player">
       <img id="panel-cover" class="panel-cover" alt="Обложка" />
       <div class="panel-info">

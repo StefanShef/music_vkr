@@ -2,8 +2,9 @@ import { showView } from "../../app/router";
 import { roomApi } from "../../entities/room/api";
 import { formatGameTime } from "../../shared/lib/format";
 import { navBus } from "../../shared/lib/nav";
+import { renderSongResults } from "../../shared/ui/song-results";
 
-/** Страница комнаты: мета, таблица лидеров и кнопка «Играть». */
+/** Страница комнаты: мета, таблица лидеров, мой разбор и кнопка «Играть». */
 
 const roomBackBtn = document.getElementById(
   "room-back-btn",
@@ -18,6 +19,10 @@ const leaderboardTitle = document.getElementById(
   "leaderboard-title",
 ) as HTMLElement;
 const leaderboardEl = document.getElementById("leaderboard") as HTMLElement;
+const myResultTitle = document.getElementById(
+  "my-result-title",
+) as HTMLElement;
+const myResultEl = document.getElementById("my-result") as HTMLElement;
 
 export async function openRoom(id: number): Promise<void> {
   navBus.emit("game:stop", undefined); // если играли — останавливаем
@@ -26,6 +31,8 @@ export async function openRoom(id: number): Promise<void> {
   roomMetaEl.textContent = "";
   leaderboardEl.innerHTML = "";
   leaderboardTitle.classList.add("hidden");
+  myResultEl.innerHTML = "";
+  myResultTitle.classList.add("hidden");
   roomStatus.classList.remove("hidden");
   roomStatus.textContent = "Загружаю комнату…";
   try {
@@ -45,6 +52,11 @@ export async function openRoom(id: number): Promise<void> {
     }
     if (room.leaderboard.length === 0) {
       leaderboardEl.innerHTML = `<div class="status">Пока никто не играл</div>`;
+    }
+    // Поэтапный разбор моего лучшего прохождения (время на каждую песню).
+    if (room.myResult?.details && room.myResult.details.length > 0) {
+      myResultTitle.classList.remove("hidden");
+      renderSongResults(myResultEl, room.myResult.details);
     }
     playRoomBtn.onclick = () => navBus.emit("game:start", room);
   } catch (err) {

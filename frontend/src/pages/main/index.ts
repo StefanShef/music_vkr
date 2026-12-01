@@ -96,6 +96,8 @@ export function getSearchHandlers(): SearchHandlers {
     onError: (message) => {
       searchGrid.innerHTML = `<div class="status">Ошибка поиска: ${message}</div>`;
     },
+    // Клик по конкретной подсказке — сразу играем трек, без полного поиска.
+    onPick: (track) => selectTrack(track),
   };
 }
 

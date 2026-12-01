@@ -22,6 +22,8 @@
 import express from "express";
 import cookieParser from "cookie-parser";
 import http from "node:http";
+import path from "node:path";
+import { access, unlink } from "node:fs/promises";
 
 import { searchRecordings, releaseGroupTracklist } from "./lib/musicbrainz.mjs";
 import { findArtistDeezer, artistAlbumsDeezer, artistTopTracksDeezer, albumTracklistDeezer, searchTracksDeezer } from "./lib/deezer.mjs";
@@ -132,7 +134,7 @@ app.get("/api/search/suggest", async (req, res) => {
   if (q.length < 2) return res.json([]);
   try {
     const results = await searchTracksDeezer(q, 8);
-    res.json(results.map(({ title, artist, durationMs }) => ({ title, artist, durationMs })));
+    res.json(results.map(({ title, artist, durationMs, coverUrl }) => ({ title, artist, durationMs, coverUrl })));
   } catch (err) {
     console.error("/api/search/suggest:", err.message);
     res.json([]); // подсказки опциональны — лучше пусто, чем ошибка
@@ -259,14 +261,45 @@ app.get("/api/lyrics", async (req, res) => {
 // Потоковое воспроизведение: ffmpeg читает прямую googlevideo-ссылку
 // (кэшируется), транскодирует в MP3 на лету; файл не сохраняется.
 // streamByQuery возвращает «заряженный» поток (первый байт уже получен).
+// Параметр seek (секунды) — серверная перемотка через ffmpeg -ss.
+// Если трек уже скачан (плейлист «Скачанное») — отдаём локальный файл:
+// мгновенный старт, Range-запросы и полная перемотка средствами браузера.
+async function findLocalAudioFile(title, artist) {
+  const candidates = [];
+  if (isDbEnabled() && artist) {
+    try {
+      const p = await db.getAudioPath(title, artist);
+      if (p) candidates.push(p);
+    } catch {
+      /* БД недоступна — пробуем по имени файла */
+    }
+  }
+  candidates.push(path.join(MEDIA_DIR, `${sanitizeFilename(title)}.mp3`));
+  for (const candidate of candidates) {
+    try {
+      await access(candidate);
+      return candidate;
+    } catch {
+      /* нет такого файла — следующий кандидат */
+    }
+  }
+  return null;
+}
+
 app.get("/api/stream", async (req, res) => {
   const { title, artist } = req.query;
   if (!title) {
     return res.status(400).json({ error: "Нужен параметр title" });
   }
   try {
+    const local = await findLocalAudioFile(title, artist);
+    if (local) {
+      return res.sendFile(path.resolve(local));
+    }
     const query = [title, artist].filter(Boolean).join(" - ");
-    const result = await streamByQuery(query, title, artist);
+    // seek — перемотка за пределы буфера: перезапускаем ffmpeg с -ss.
+    const seek = Math.max(0, Number.parseFloat(req.query.seek) || 0);
+    const result = await streamByQuery(query, title, artist, seek);
     if (!result) {
       return res.status(404).json({ error: "Трек не найден" });
     }
@@ -505,12 +538,46 @@ app.post("/api/playlists/:id/tracks", auth.requireUser, async (req, res) => {
 });
 
 app.delete("/api/playlists/:id/tracks/:trackId", auth.requireUser, async (req, res) => {
-  const result = await db.removePlaylistTrack(req.user.id, Number(req.params.id), req.params.trackId);
+  const playlistId = Number(req.params.id);
+  const { trackId: rmTrackId } = req.params;
+  // Если это собственное «Скачанное» — после удаления трека чистим и файл.
+  let downloadedCard = null;
+  if (isDbEnabled()) {
+    try {
+      const playlists = await db.getPlaylists(req.user.id);
+      const pl = playlists.find(
+        (p) => p.id === playlistId && p.name === DOWNLOADED_PLAYLIST && p.isOwner,
+      );
+      if (pl) {
+        const detail = await db.getPlaylistTracks(req.user.id, playlistId);
+        downloadedCard =
+          detail?.tracks.find((t) => t.trackId === rmTrackId)?.track ?? null;
+      }
+    } catch (err) {
+      console.error("БД: не удалось прочитать «Скачанное»:", err.message);
+    }
+  }
+  const result = await db.removePlaylistTrack(req.user.id, playlistId, rmTrackId);
   if (result === "forbidden") {
     return res.status(403).json({ error: "Нет прав на удаление треков из этого плейлиста" });
   }
   if (result === "not_found") {
     return res.status(404).json({ error: "Трек не найден в плейлисте" });
+  }
+  if (downloadedCard?.title) {
+    try {
+      // Файл удаляем, только если он не остался в «Скачанном» других users.
+      if (!(await db.isDownloadedElsewhere(rmTrackId, req.user.id))) {
+        const file =
+          (await findLocalAudioFile(downloadedCard.title, downloadedCard.artist));
+        if (file) await unlink(file).catch(() => {});
+        await db
+          .setAudioPath(downloadedCard.title, downloadedCard.artist ?? "", null)
+          .catch(() => {});
+      }
+    } catch (err) {
+      console.error("Не удалось удалить файл из media:", err.message);
+    }
   }
   res.json({ ok: true });
 });
@@ -816,8 +883,11 @@ app.delete("/api/rooms/:id", auth.requireUser, async (req, res) => {
 app.get("/api/rooms/:id", auth.requireUser, async (req, res) => {
   const room = await db.getRoomForPlayer(req.user.id, Number(req.params.id));
   if (!room) return res.status(404).json({ error: "Комната не найдена или недоступна" });
-  const leaderboard = await db.getLeaderboard(room.id);
-  res.json({ ...room, leaderboard });
+  const [leaderboard, myResult] = await Promise.all([
+    db.getLeaderboard(room.id),
+    db.getMyRoomResult(req.user.id, room.id),
+  ]);
+  res.json({ ...room, leaderboard, myResult });
 });
 
 // Отрывок 20 с для игры: скачивается при первом запросе, дальше из кэша.
@@ -855,9 +925,24 @@ app.post("/api/rooms/:id/result", auth.requireUser, async (req, res) => {
   ) {
     return res.status(400).json({ error: "Некорректный результат" });
   }
-  await db.saveRoomResult(req.user.id, room.id, { guessed, missed, durationMs });
+  await db.saveRoomResult(req.user.id, room.id, { guessed, missed, durationMs, details: sanitizeDetails(req.body?.details, guessed + missed) });
   res.json({ leaderboard: await db.getLeaderboard(room.id) });
 });
+
+/** Поэтапный разбор игры: [{title, artist, ms|null}] — валидация и обрезка. */
+function sanitizeDetails(input, maxLen) {
+  if (!Array.isArray(input)) return null;
+  const out = [];
+  for (const d of input.slice(0, maxLen)) {
+    const ms = Number(d?.ms);
+    out.push({
+      title: String(d?.title ?? "").slice(0, 300),
+      artist: String(d?.artist ?? "").slice(0, 300),
+      ms: Number.isFinite(ms) && ms >= 0 ? Math.round(ms) : null,
+    });
+  }
+  return out;
+}
 
 // --- Старт: поднимаем схему БД (если включена), затем слушаем порт ---
 if (isDbEnabled()) {

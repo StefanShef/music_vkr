@@ -55,6 +55,17 @@ function updateRoomShareBtn(btn: HTMLButtonElement, isPublic: boolean): void {
     : "Открыть комнату для друзей";
 }
 
+/** Статичная мини-«волна» для карточки комнаты (детерминированный узор). */
+function buildCardWave(container: HTMLElement): void {
+  for (let i = 0; i < 18; i += 1) {
+    const bar = document.createElement("span");
+    bar.className = "wf-bar";
+    const h = 14 + Math.round(40 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * 0.6)));
+    bar.style.height = `${h}%`;
+    container.appendChild(bar);
+  }
+}
+
 function renderRoomRows(
   container: HTMLElement,
   rooms: RoomSummary[],
@@ -62,14 +73,28 @@ function renderRoomRows(
 ): void {
   container.innerHTML = "";
   for (const room of rooms) {
-    const row = document.createElement("div");
-    row.className = "playlist-row";
-    const owner = mine ? "" : ` · ${room.ownerName}`;
-    row.innerHTML = `<span class="playlist-name">${room.name}</span><span class="playlist-count">${room.playlistName} · ${formatTracksCount(room.trackCount)}${owner}</span>`;
-    row.addEventListener("click", () =>
+    const card = document.createElement("div");
+    card.className = "room-card";
+    card.innerHTML = `
+      <div class="room-card-top">
+        <span class="room-card-badge">Квиз</span>
+        ${mine ? "" : `<span class="room-card-owner"></span>`}
+      </div>
+      <div class="room-card-wave"></div>
+      <div class="room-card-title"></div>
+      <div class="room-card-meta">${room.playlistName} · ${formatTracksCount(room.trackCount)}</div>
+      <button class="room-card-play">Играть</button>`;
+    card.querySelector(".room-card-title")!.textContent = room.name;
+    const ownerEl = card.querySelector(".room-card-owner");
+    if (ownerEl) ownerEl.textContent = room.ownerName ?? "";
+    buildCardWave(card.querySelector(".room-card-wave") as HTMLElement);
+    card.addEventListener("click", () =>
       navBus.emit("open-room", { id: room.id }),
     );
     if (mine) {
+      const actions = document.createElement("div");
+      actions.className = "room-card-actions";
+
       const share = document.createElement("button");
       share.className = "share-btn room-share btn-with-icon";
       updateRoomShareBtn(share, Boolean(room.isPublic));
@@ -98,9 +123,10 @@ function renderRoomRows(
         await roomApi.remove(room.id).catch(() => {});
         void openRooms();
       });
-      row.append(share, del);
+      actions.append(share, del);
+      card.appendChild(actions);
     }
-    container.appendChild(row);
+    container.appendChild(card);
   }
 }
 
