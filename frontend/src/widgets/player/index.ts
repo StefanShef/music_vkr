@@ -218,6 +218,19 @@ let mseAbort: AbortController | null = null;
 let mseObjectUrl: string | null = null;
 let isWaveBlob = false; // текущий src — готовый blob от «Волны»
 
+/**
+ * Намерение пользователя «играть». Разделяет установку потока и воспро-
+ * изведение: буферизация (MSE-докачка) идёт независимо от паузы, а
+ * автостарт звука происходит, только если пользователь не жамкнул pause.
+ * Если play() прерывается pause() — это штатно, ошибкой не считаем.
+ */
+let wantPlaying = true;
+
+/** Попытка воспроизведения: прерванный play — не ошибка потока. */
+function tryPlay(): void {
+  void audio.play().catch(() => {});
+}
+
 /** Остановить фоновую докачку (смена трека, закрытие панели). */
 function stopMse(): void {
   mseAbort?.abort();
@@ -290,17 +303,19 @@ async function playViaMse(url: string): Promise<boolean> {
         pending.push(value);
         pump();
       }
-      // Стартуем, как только накопилось чуть больше полусекунды звука.
+      // Автостарт звука — только если пользователь не поставил паузу;
+      // сама докачка потока от паузы не зависит и продолжается.
       if (
         !started &&
+        wantPlaying &&
         audio.buffered.length > 0 &&
         audio.buffered.end(audio.buffered.length - 1) > 0.5
       ) {
         started = true;
-        await audio.play();
+        tryPlay();
       }
     }
-    if (!started) await audio.play(); // очень короткий трек
+    if (!started && wantPlaying) tryPlay(); // очень короткий трек
     return true;
   } catch (err) {
     if (ctrl.signal.aborted) return true; // смена трека — это не ошибка
@@ -327,7 +342,7 @@ async function downloadAndPlay(track: Track, srcOverride?: string, seekSec = 0):
     }
     playBtn.disabled = false;
     panelState.textContent = "";
-    if (!mseStarted) await audio.play();
+    if (!mseStarted && wantPlaying) tryPlay();
   } catch (err) {
     panelState.textContent = `Аудио: ${err instanceof Error ? err.message : String(err)}`;
   }
@@ -338,6 +353,7 @@ export function getCurrentTrack(): Track | null {
 }
 
 export function pauseMainAudio(): void {
+  wantPlaying = false; // внешняя пауза отменяет автостарт потока
   audio.pause();
 }
 
@@ -499,6 +515,7 @@ function applyTrack(track: Track, srcOverride?: string): void {
   const prevTrack = currentTrack;
   currentTrack = track;
   baseOffsetSec = 0; // новый трек — поток с самого начала
+  wantPlaying = true; // выбор трека = намерение играть (автостарт потока)
   renderSeekbar();
   updateLikeBtn();
   updateDownloadBtn();
@@ -814,8 +831,13 @@ export function initPlayer(): void {
   });
 
   playBtn.addEventListener("click", () => {
-    if (audio.paused) void audio.play();
-    else audio.pause();
+    if (audio.paused) {
+      wantPlaying = true;
+      tryPlay();
+    } else {
+      wantPlaying = false;
+      audio.pause();
+    }
   });
     const syncScreenPlayIcon = (): void => {
     const lsPlay = lyricsScreenEl?.querySelector(".ls-play");
@@ -1042,6 +1064,7 @@ export function initPlayer(): void {
       currentTrack = null;
 
       stopMse();
+      wantPlaying = false;
       audio.pause();
       audio.removeAttribute("src");
       audio.load();
