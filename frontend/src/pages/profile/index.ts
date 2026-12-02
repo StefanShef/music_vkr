@@ -1,10 +1,11 @@
-//
+//frontend\src\pages\profile\index.ts
 import { showView } from "../../app/router";
 import { userApi } from "../../entities/user/api";
 import { renderProfileData } from "../../entities/user/ui/profile-data";
 import { requireAuth } from "../../features/auth/model";
 import type { FriendEntry } from "../../shared/api/types";
 import { navBus } from "../../shared/lib/nav";
+import { confirmDialog } from "../../shared/ui/dialog";
 
 /**
  * Мой профиль: статистика, код друга, друзья и заявки в друзья.
@@ -64,6 +65,7 @@ function renderFriends(friends: FriendEntry[]): void {
     del.title = "Удалить из друзей";
     del.addEventListener("click", async (e) => {
       e.stopPropagation();
+      if (!(await confirmDialog(`Удалить ${f.name} из друзей?`))) return;
       await userApi.removeFriend(f.id).catch(() => {});
       void openProfile();
     });
@@ -153,7 +155,9 @@ async function addFriendByCode(): Promise<void> {
       friendAddError.classList.remove("hidden");
     } else if (data.status === "accepted") {
       friendCodeInput.value = "";
-      alert(`Вы теперь друзья с ${data.friend?.name}!`);
+      friendAddError.textContent = `Вы теперь друзья с ${data.friend?.name}!`;
+      friendAddError.classList.add("friend-ok");
+      friendAddError.classList.remove("hidden");
       void openProfile();
     }
   } catch (err) {

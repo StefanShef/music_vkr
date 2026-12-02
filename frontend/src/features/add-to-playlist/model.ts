@@ -1,5 +1,7 @@
+// frontend/src/features/add-to-playlist/model.ts
 import { playlistApi } from "../../entities/playlist/api";
 import type { Track } from "../../shared/api/types";
+import { promptDialog } from "../../shared/ui/dialog";
 
 /**
  * Меню «+» в панели плеера: список плейлистов + «Новый плейлист».
@@ -35,39 +37,53 @@ export function initPlaylistMenu(deps: PlaylistMenuDeps): {
   };
 
   const createFlow = async (): Promise<{ id: number; name: string } | null> => {
-    const name = prompt("Название плейлиста:");
-    if (!name?.trim()) return null;
+    const name = await promptDialog("Название плейлиста:", "", "Создать");
+    if (!name) return null;
     try {
-      const pl = await playlistApi.create(name.trim());
+      const pl = await playlistApi.create(name);
       return { id: pl.id, name: pl.name };
     } catch {
-      alert("Не удалось создать плейлист");
+      deps.onDone("Не удалось создать плейлист");
       return null;
     }
   };
 
   const open = async () => {
+    // Меню живёт в конце <body> (position: fixed), поэтому нижний отступ
+    // считаем от высоты панели: развёрнутая ~320px, свёрнутая ~92px.
+    const panelEl = document.getElementById("panel");
+    menu.style.bottom = `${(panelEl?.offsetHeight ?? 320) + 8}px`;
     menu.innerHTML = `<div class="status">…</div>`;
     menu.classList.remove("hidden");
-    const playlists = await playlistApi.list().catch(() => []);
-    menu.innerHTML = "";
-    // Показываем только плейлисты, куда есть право добавления.
-    for (const pl of playlists.filter((p) => p.canAdd !== false)) {
-      const item = document.createElement("button");
-      item.className = "playlist-menu-item";
-      item.textContent =
-        pl.isOwner === false ? `${pl.name} · ${pl.ownerName}` : pl.name;
-      item.addEventListener("click", () => void addTo(pl.id, pl.name));
-      menu.appendChild(item);
+    try {
+      const playlists = await playlistApi.list();
+      menu.innerHTML = "";
+      // Показываем только плейлисты, куда есть право добавления.
+      for (const pl of playlists.filter((p) => p.canAdd !== false)) {
+        const item = document.createElement("button");
+        item.className = "playlist-menu-item";
+        item.textContent =
+          pl.isOwner === false ? `${pl.name} · ${pl.ownerName}` : pl.name;
+        item.addEventListener("click", () => void addTo(pl.id, pl.name));
+        menu.appendChild(item);
+      }
+      const newItem = document.createElement("button");
+      newItem.className = "playlist-menu-item playlist-menu-new";
+      newItem.textContent = "+ Новый плейлист";
+      newItem.addEventListener("click", async () => {
+        try {
+          const pl = await createFlow();
+          if (pl) await addTo(pl.id, pl.name);
+        } catch (err) {
+          deps.onDone(
+            `Ошибка: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
+      });
+      menu.appendChild(newItem);
+    } catch (err) {
+      menu.innerHTML = `<div class="status">Ошибка: ${err instanceof Error ? err.message : String(err)}</div>`;
     }
-    const newItem = document.createElement("button");
-    newItem.className = "playlist-menu-item playlist-menu-new";
-    newItem.textContent = "+ Новый плейлист";
-    newItem.addEventListener("click", async () => {
-      const pl = await createFlow();
-      if (pl) await addTo(pl.id, pl.name);
-    });
-    menu.appendChild(newItem);
   };
 
   const toggle = () => {
@@ -85,12 +101,12 @@ export function initPlaylistMenu(deps: PlaylistMenuDeps): {
 
 /** Общий флоу создания плейлиста (используется и на странице плейлистов). */
 export async function createPlaylistFlow(): Promise<{ id: number } | null> {
-  const name = prompt("Название плейлиста:");
-  if (!name?.trim()) return null;
+  const name = await promptDialog("Название плейлиста:", "", "Создать");
+  if (!name) return null;
   try {
-    return await playlistApi.create(name.trim());
+    return await playlistApi.create(name);
   } catch {
-    alert("Не удалось создать плейлист");
+    console.error("Не удалось создать плейлист");
     return null;
   }
 }

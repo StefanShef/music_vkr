@@ -1,3 +1,4 @@
+// frontend/src/features/messenger/model.ts
 import { messageApi } from "../../entities/message/api";
 import type {
   ChatMessage,
@@ -17,6 +18,10 @@ export interface ChatEvents extends Record<string, unknown> {
   message: { message: ChatMessage; from: number };
   /** Подтверждение отправки (эхо своего сообщения). */
   sent: ChatMessage;
+  /** Моё сообщение удалено (подтверждение) или удалено собеседником. */
+  deleted: { id: number };
+  /** Моё сообщение отредактировано (подтверждение) или изменено собеседником. */
+  edited: { message: ChatMessage };
   presence: { userId: number; online: boolean };
   "presence:list": number[];
   /** Друг прочитал наши сообщения (две синие галочки). */
@@ -124,11 +129,26 @@ export function sendMessage(
   return true;
 }
 
+/** Удалить СВОЁ сообщение (id — id сообщения). false — сокет не подключён. */
+export function sendDelete(id: number): boolean {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+  ws.send(JSON.stringify({ type: "delete", id }));
+  return true;
+}
+
+/** Отредактировать СВОЁ текстовое сообщение. false — сокет не подключён. */
+export function sendEdit(id: number, body: string): boolean {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+  ws.send(JSON.stringify({ type: "edit", id, body }));
+  return true;
+}
+
 function handleServerMessage(raw: unknown): void {
   const msg = raw as {
     type?: string;
     message?: ChatMessage;
     from?: number;
+    id?: number | string;
     userId?: number;
     online?: boolean;
     userIds?: number[];
@@ -152,6 +172,15 @@ function handleServerMessage(raw: unknown): void {
       break;
     case "sent":
       if (msg.message) chatEvents.emit("sent", msg.message);
+      break;
+    case "deleted":
+      // id может прийти строкой (BIGINT в PostgreSQL) — принимаем оба типа.
+      if (msg.id !== undefined && msg.id !== null) {
+        chatEvents.emit("deleted", { id: Number(msg.id) });
+      }
+      break;
+    case "edited":
+      if (msg.message) chatEvents.emit("edited", { message: msg.message });
       break;
     case "presence":
       if (typeof msg.userId === "number") {

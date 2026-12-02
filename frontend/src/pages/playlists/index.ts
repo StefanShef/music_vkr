@@ -1,8 +1,10 @@
+// frontend/src/pages/playlists/index.ts
 import { showView } from "../../app/router";
 import { playlistApi } from "../../entities/playlist/api";
 import { requireAuth } from "../../features/auth/model";
 import { createPlaylistFlow } from "../../features/add-to-playlist/model";
 import { navBus } from "../../shared/lib/nav";
+import { confirmDialog } from "../../shared/ui/dialog";
 
 /** Страница «Плейлисты»: список, создание и удаление. */
 
@@ -60,7 +62,7 @@ export async function openPlaylists(): Promise<void> {
         del.title = "Удалить плейлист";
         del.addEventListener("click", async (e) => {
           e.stopPropagation();
-          if (!confirm(`Удалить плейлист «${pl.name}»?`)) return;
+          if (!(await confirmDialog(`Удалить плейлист «${pl.name}»?`))) return;
           await playlistApi.remove(pl.id).catch(() => {});
           void openPlaylists();
         });

@@ -1,9 +1,11 @@
+//frontend\src\pages\rooms\index.ts
 import { showView } from "../../app/router";
 import { playlistApi } from "../../entities/playlist/api";
 import { roomApi } from "../../entities/room/api";
 import { requireAuth } from "../../features/auth/model";
 import type { RoomSummary } from "../../shared/api/types";
 import { navBus } from "../../shared/lib/nav";
+import { confirmDialog } from "../../shared/ui/dialog";
 
 /** Страница комнат «Угадай мелодию»: создание, свои и комнаты друзей. */
 
@@ -119,7 +121,7 @@ function renderRoomRows(
       del.title = "Удалить комнату";
       del.addEventListener("click", async (e) => {
         e.stopPropagation();
-        if (!confirm(`Удалить комнату «${room.name}»?`)) return;
+        if (!(await confirmDialog(`Удалить комнату «${room.name}»?`))) return;
         await roomApi.remove(room.id).catch(() => {});
         void openRooms();
       });

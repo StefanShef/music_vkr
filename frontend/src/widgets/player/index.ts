@@ -442,6 +442,58 @@ async function loadLyrics(track: Track): Promise<void> {
   }
 }
 
+/** Исходные (непродублированные) тексты названия/автора по элементам.
+    Без этого каждый вызов setupMarquee брал бы textContent, в котором
+    уже лежат копии «текст • текст • », и дублировал бы их снова. */
+const pmOriginals = new WeakMap<HTMLElement, string>();
+
+/** Бегущая строка, если текст не влезает (как в Яндекс Музыке).
+    Работает в компактных видах панели — свёрнутой (collapsed) и
+    свёрнутом окошке (minimized, кнопка «Свернуть панель плеера»);
+    в развёрнутой панели текст статичен.
+    Классы pm-* уникальны: .marquee-track занят лентой трендов. */
+function setupMarquee(el: HTMLElement | null): void {
+  if (!el) return;
+  // Если в элементе уже наш span — textContent содержит продублированный
+  // текст, берём сохранённый оригинал. Иначе (новый трек в applyTrack
+  // перезаписал textContent) — запоминаем новый текст как оригинал.
+  const hasOurSpan =
+    el.firstElementChild?.classList.contains("pm-track") ?? false;
+  let text = pmOriginals.get(el);
+  if (!hasOurSpan || text === undefined) {
+    text = el.textContent ?? "";
+    pmOriginals.set(el, text);
+  }
+  el.innerHTML = "";
+  const trackEl = document.createElement("span");
+  trackEl.className = "pm-track";
+  trackEl.textContent = text;
+  el.appendChild(trackEl);
+  const compact =
+    panel.classList.contains("collapsed") ||
+    panel.classList.contains("minimized");
+  if (!compact) return;
+  requestAnimationFrame(() => {
+    // Видимая ширина — до ближайшей кнопки справа (паузы): блоки
+    // названия/автора могут формально тянуться ПОД кнопку, и тогда
+    // проверка «влезает ли текст» по ширине блока врёт — текст
+    // обрезан, а проверка считает, что всё помещается.
+    const boxRect = el.getBoundingClientRect();
+    let boxWidth = boxRect.width;
+    const playBtn = panel.querySelector(".play-btn");
+    if (playBtn) {
+      const btnLeft = playBtn.getBoundingClientRect().left;
+      const visible = btnLeft - boxRect.left - 8; // 8px воздух до кнопки
+      if (visible > 0) boxWidth = Math.min(boxWidth, visible);
+    }
+    const textWidth = trackEl.getBoundingClientRect().width;
+    if (textWidth <= boxWidth + 1) return; // влезает — не крутим
+    const copy = `${text} • `;
+    trackEl.textContent = copy + copy; // две одинаковые копии — бесшовный цикл
+    trackEl.classList.add("pm-run");
+  });
+}
+
 /** Отрисовка и воспроизведение трека без смены контекста (очереди/волны). */
 function applyTrack(track: Track, srcOverride?: string): void {
   const prevTrack = currentTrack;
@@ -458,6 +510,8 @@ function applyTrack(track: Track, srcOverride?: string): void {
   panelCover.src = track.coverUrl || "";
   panelTitle.textContent = track.title;
   panelArtist.textContent = track.artist;
+  setupMarquee(panelTitle);
+  setupMarquee(panelArtist);
   panelState.textContent = "Загружаю текст…";
   lyricsEl.innerHTML = "";
   syncedLines = [];
@@ -936,7 +990,7 @@ export function initPlayer(): void {
     if (
       !playlistMenuEl.classList.contains("hidden") &&
       !playlistMenuEl.contains(e.target as Node) &&
-      e.target !== addToPlaylistBtn
+      !addToPlaylistBtn.contains(e.target as Node)
     ) {
       playlistMenu.hide();
     }
@@ -961,6 +1015,8 @@ export function initPlayer(): void {
         "panel-is-collapsed",
         panel.classList.contains("collapsed"),
       );
+      setupMarquee(panelTitle);
+      setupMarquee(panelArtist);
     });
   }
 
@@ -972,6 +1028,9 @@ export function initPlayer(): void {
       minimizePanelBtn.title = minimized
         ? "Развернуть панель плеера"
         : "Свернуть панель плеера";
+      // Бегущая строка: запустить в окошке / остановить при развороте.
+      setupMarquee(panelTitle);
+      setupMarquee(panelArtist);
     });
   }
 

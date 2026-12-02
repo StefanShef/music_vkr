@@ -1703,6 +1703,10 @@ body.header-hidden header {
 .panel-info {
   flex: 1;
   min-width: 0;
+  overflow: hidden; /* Важно: обрезает всё, что выходит за рамки контейнера */
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
 .panel-title {
@@ -1833,6 +1837,7 @@ body.header-hidden header {
 .panel-title,
 .panel-artist,
 .panel-state {
+  display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1959,16 +1964,16 @@ body.header-hidden header {
 }
 
 .playlist-menu {
-  position: absolute;
+  position: fixed;
   right: 24px;
-  bottom: calc(100% + 8px);
+  bottom: 328px;
   min-width: 200px;
   max-height: 260px;
   overflow-y: auto;
   background: #1b1f2e;
   border: 1px solid #2a3048;
   border-radius: 10px;
-  z-index: 20;
+  z-index: 60;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
 
@@ -3173,7 +3178,7 @@ body.header-hidden header {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #3ecf6f;
+  background: #309b53;
   flex-shrink: 0;
 }
 
@@ -3208,7 +3213,7 @@ body.header-hidden header {
 
 .chat-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 12px;
 }
 
@@ -4523,4 +4528,280 @@ body.lyrics-screen-open {
     width: 46px;
     height: 46px;
   }
+}
+
+/* === Модальное окно подтверждения === */
+.confirm-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: confirm-fade 0.18s ease;
+}
+.confirm-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 10, 16, 0.6);
+  backdrop-filter: blur(6px);
+}
+.confirm-dialog {
+  position: relative;
+  width: min(400px, calc(100vw - 48px));
+  padding: 24px 28px;
+  border-radius: 16px;
+  background: #1b1f2e;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  animation: confirm-pop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.confirm-title {
+  font-family: 'Manrope', Roboto, -apple-system, system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 18px;
+  margin-bottom: 10px;
+  color: #e8eaf2;
+}
+.confirm-text {
+  color: #8a90a6;
+  font-size: 15px;
+  line-height: 1.5;
+  margin-bottom: 22px;
+}
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+.confirm-btn {
+  padding: 10px 22px;
+  border-radius: 10px;
+  border: none;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.08);
+  color: #e8eaf2;
+  transition: all 0.2s ease;
+}
+.confirm-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+.confirm-btn-danger {
+  background: linear-gradient(135deg, #ff5d7a, #ff8f8f);
+  color: #fff;
+}
+.confirm-btn-danger:hover {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+@keyframes confirm-fade {
+  from { opacity: 0; }
+}
+@keyframes confirm-pop {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+}
+
+/* === Поле ввода и основная (синяя) кнопка модальных окон === */
+.confirm-input {
+  width: 100%;
+  padding: 12px 14px;
+  margin-bottom: 22px;
+  border-radius: 10px;
+  border: 1.5px solid #394263;
+  background: #12141c;
+  color: #e8eaf2;
+  font-family: inherit;
+  font-size: 15px;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.confirm-input:focus {
+  border-color: #4f7cff;
+  box-shadow: 0 0 0 3px rgba(79, 124, 255, 0.18);
+}
+.confirm-btn-primary {
+  background: linear-gradient(135deg, #4f7cff, #688eff);
+  color: #fff;
+}
+.confirm-btn-primary:hover {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+
+.member-hint {
+  margin-top: 8px;
+  color: #6a7089;
+  font-size: 13px;
+}
+
+/* === Иконки в превью бесед (SVG в стиле сайта) === */
+.conv-preview {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.conv-preview-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: #6a7089;
+}
+.conv-preview-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* === Режим выбора сообщений и редактирование === */
+.chat-head-btn {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.chat-select-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 32px 12px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: #1b1f2e;
+  border: 1px solid rgba(79, 124, 255, 0.28);
+  position: sticky;
+  top: 8px;
+  z-index: 5;
+}
+
+#chat-select-count {
+  flex: 1;
+  color: #8a90a6;
+  font-size: 14px;
+}
+
+.chat-msg {
+  position: relative;
+}
+
+.chat-msg.selectable {
+  cursor: pointer;
+}
+
+.chat-msg.selected {
+  outline: none;
+  box-shadow: inset 0 0 0 2px #4f7cff;
+  outline-offset: 2px;
+}
+
+/* Карандаш редактирования — только на своих текстовых сообщениях */
+.chat-msg-actions {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  display: none;
+  gap: 4px;
+}
+
+.chat-msg.own:hover .chat-msg-actions {
+  display: flex;
+}
+
+.chat-msg-action {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: none;
+  cursor: pointer;
+  background: #232941;
+  color: #8a90a6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.chat-msg-action:hover {
+  color: #fff;
+  background: #2a3350;
+}
+
+.chat-msg-action svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* В режиме выбора карандаш не мешает кликам */
+.chat-messages.selecting .chat-msg-actions {
+  display: none !important;
+}
+
+.edited-mark {
+  color: #6a7089;
+  font-size: 11px;
+  margin-right: 4px;
+}
+
+/* Небольшой отступ текста, чтобы карандаш не налезал на буквы */
+.chat-msg.selectable .msg-text {
+  padding-right: 22px;
+}
+
+/* === Панель выбора не прибавляет высоту — лента чуть ужимается === */
+#chat-view:has(#chat-select-bar:not(.hidden)) .chat-messages {
+  max-height: calc(55vh - 66px);
+}
+
+/* === Глобальный стиль скроллбара — все страницы === */
+* {
+  scrollbar-width: thin; /* Firefox */
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent; /* трек сливается с фоном */
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.32);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* === Бегущая строка названия/автора — только свёрнутая панель ===
+   Классы pm-* уникальны: .marquee-track занят лентой трендов
+   (у неё своя анимация chartScroll — из-за совпадения имён название
+   в плеере крутилось всегда, даже в раскрытом виде). */
+.pm-track {
+  display: inline-block;
+  white-space: nowrap;
+  will-change: transform;
+}
+
+.pm-run {
+  animation: panelMarquee 9s linear infinite;
+}
+
+@keyframes panelMarquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.panel.collapsed .panel-info {
+  padding-right: 70px; /* ширина кнопки паузы (48px) + воздух */
 }

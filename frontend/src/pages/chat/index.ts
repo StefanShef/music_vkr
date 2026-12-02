@@ -1,3 +1,4 @@
+// frontend/src/pages/chat/index.ts
 import { showView } from "../../app/router";
 import { messageApi } from "../../entities/message/api";
 import { playlistApi } from "../../entities/playlist/api";
@@ -8,12 +9,15 @@ import {
   chatEvents,
   formatLastSeen,
   markRead,
+  sendDelete,
+  sendEdit,
   sendMessage,
   setActiveChat,
   trackPayload,
 } from "../../features/messenger/model";
 import type { ChatMessage, Track } from "../../shared/api/types";
 import { navBus } from "../../shared/lib/nav";
+import { confirmDialog, promptDialog } from "../../shared/ui/dialog";
 import { getCurrentTrack, selectTrack } from "../../widgets/player";
 
 /** Страница чата: переписка с другом + вложения (трек/плейлист/комната). */
@@ -30,6 +34,20 @@ const attachPanel = document.getElementById("chat-attach") as HTMLElement;
 const attachList = document.getElementById("chat-attach-list") as HTMLElement;
 const inputEl = document.getElementById("chat-input") as HTMLInputElement;
 const sendBtn = document.getElementById("chat-send-btn") as HTMLButtonElement;
+// Режим выбора сообщений.
+const selectBtn = document.getElementById(
+  "chat-select-btn",
+) as HTMLButtonElement;
+const selectBar = document.getElementById("chat-select-bar") as HTMLElement;
+const selectCountEl = document.getElementById(
+  "chat-select-count",
+) as HTMLElement;
+const deleteSelectedBtn = document.getElementById(
+  "chat-delete-btn",
+) as HTMLButtonElement;
+const cancelSelectBtn = document.getElementById(
+  "chat-cancel-select-btn",
+) as HTMLButtonElement;
 
 let friendId: number | null = null;
 
@@ -39,6 +57,11 @@ const ICON_PLAYLIST = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor
 const ICON_ROOM = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/></svg>`;
 const ICON_TICK_SINGLE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
 const ICON_TICK_DOUBLE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg>`;
+const ICON_EDIT = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>`;
+
+/** Режим выбора: только свои текстовые сообщения можно отметить. */
+let selectionMode = false;
+const selectedIds = new Set<number>();
 
 function fmtTime(iso: string): string {
   const d = new Date(iso);
@@ -47,6 +70,22 @@ function fmtTime(iso: string): string {
 
 function scrollToBottom(): void {
   messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+function updateSelectCount(): void {
+  selectCountEl.textContent = `Выбрано: ${selectedIds.size}`;
+  deleteSelectedBtn.disabled = selectedIds.size === 0;
+}
+
+function setSelectionMode(on: boolean): void {
+  selectionMode = on;
+  selectedIds.clear();
+  updateSelectCount();
+  selectBar.classList.toggle("hidden", !on);
+  messagesEl.classList.toggle("selecting", on);
+  messagesEl
+    .querySelectorAll(".chat-msg.selected")
+    .forEach((b) => b.classList.remove("selected"));
 }
 
 function renderTrackCard(payload: unknown, bubble: HTMLElement): void {
@@ -124,6 +163,7 @@ function appendMessage(msg: ChatMessage): void {
   const mine = msg.senderId === getCurrentUser()?.id;
   const bubble = document.createElement("div");
   bubble.className = mine ? "chat-msg own" : "chat-msg";
+  bubble.dataset.msgId = String(msg.id ?? "");
 
   switch (msg.kind) {
     case "track":
@@ -141,6 +181,7 @@ function appendMessage(msg: ChatMessage): void {
       break;
     default: {
       const text = document.createElement("span");
+      text.className = "msg-text";
       text.textContent = msg.body ?? "";
       bubble.appendChild(text);
     }
@@ -157,7 +198,45 @@ function appendMessage(msg: ChatMessage): void {
   }
   bubble.appendChild(time);
 
+  // Любые СВОИ сообщения можно выбрать для удаления (текст, трек,
+  // плейлист, комната). Карандаш редактирования — только у текстовых.
+  if (mine) {
+    bubble.classList.add("selectable");
+  }
+  if (mine && msg.kind === "text") {
+    const actions = document.createElement("span");
+    actions.className = "chat-msg-actions";
+    const editBtn = document.createElement("button");
+    editBtn.className = "chat-msg-action";
+    editBtn.type = "button";
+    editBtn.title = "Редактировать";
+    editBtn.innerHTML = ICON_EDIT;
+    editBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      void editMessageFlow(bubble);
+    });
+    actions.appendChild(editBtn);
+    bubble.appendChild(actions);
+  }
+
   messagesEl.appendChild(bubble);
+}
+
+/** Редактирование: модальное окно с текущим текстом, отправка по WS. */
+async function editMessageFlow(bubble: HTMLElement): Promise<void> {
+  const textEl = bubble.querySelector<HTMLElement>(".msg-text");
+  const id = Number(bubble.dataset.msgId);
+  if (!textEl || !id) return;
+  const body = await promptDialog(
+    "Изменить сообщение:",
+    textEl.textContent ?? "",
+    "Сохранить",
+  );
+  if (!body || body === textEl.textContent) return;
+  if (!sendEdit(id, body)) {
+    statusEl.classList.remove("hidden");
+    statusEl.textContent = "Нет соединения — изменение не отправлено.";
+  }
 }
 
 function updateOnlineLabel(): void {
@@ -269,6 +348,7 @@ export async function openChat(id: number, name: string): Promise<void> {
   statusEl.textContent = "Загружаю переписку…";
   messagesEl.innerHTML = "";
   attachPanel.classList.add("hidden");
+  setSelectionMode(false);
   try {
     const history = await messageApi.history(id);
     statusEl.classList.add("hidden");
@@ -301,6 +381,57 @@ export function initChatPage(): void {
     }
   });
 
+  // Клик по пузырю в режиме выбора — отметить/снять (только свои).
+  // Обработчик на capture-фазе (третий аргумент true): срабатывает РАНЬШЕ
+  // кнопок-карточек внутри пузыря, поэтому в режиме выбора трек не
+  // включается и плейлист/комната не открываются — пузырь просто
+  // отмечается для удаления.
+  messagesEl.addEventListener(
+    "click",
+    (e) => {
+      if (!selectionMode) return;
+      const bubble = (e.target as HTMLElement).closest<HTMLElement>(".chat-msg");
+      if (!bubble) return;
+      // Блокируем действия карточек (play / переходы) в режиме выбора.
+      e.stopPropagation();
+      e.preventDefault();
+      if (!bubble.classList.contains("selectable")) return; // чужие не выбираем
+      const id = Number(bubble.dataset.msgId);
+      if (!id) return;
+      if (selectedIds.has(id)) {
+        selectedIds.delete(id);
+        bubble.classList.remove("selected");
+      } else {
+        selectedIds.add(id);
+        bubble.classList.add("selected");
+      }
+      updateSelectCount();
+    },
+    true,
+  );
+
+  // Кнопка «Выбрать» в шапке чата.
+  selectBtn.addEventListener("click", () => setSelectionMode(!selectionMode));
+  cancelSelectBtn.addEventListener("click", () => setSelectionMode(false));
+
+  deleteSelectedBtn.addEventListener("click", async () => {
+    if (selectedIds.size === 0) return;
+    const n = selectedIds.size;
+    const ok = await confirmDialog(
+      n === 1 ? "Удалить выбранное сообщение?" : `Удалить выбранные ${n} сообщения?`,
+    );
+    if (!ok) return;
+    const ids = [...selectedIds];
+    setSelectionMode(false);
+    for (const id of ids) {
+      if (!sendDelete(id)) {
+        statusEl.classList.remove("hidden");
+        statusEl.textContent = "Нет соединения — удаление не отправлено.";
+        break;
+      }
+    }
+  });
+
   // Входящее сообщение в открытый чат: показать и прочитать.
   chatEvents.on("message", ({ message, from }) => {
     if (friendId !== from) return;
@@ -326,6 +457,29 @@ export function initChatPage(): void {
       t.classList.add("read");
       t.innerHTML = ICON_TICK_DOUBLE;
     });
+  });
+
+  // Удаление: убираем пузырь у обеих сторон (подтверждение и пуш собеседнику).
+  chatEvents.on("deleted", ({ id }) => {
+    messagesEl
+      .querySelector(`.chat-msg[data-msg-id="${id}"]`)
+      ?.remove();
+  });
+
+  // Редактирование: подменяем текст и ставим пометку «изм.».
+  chatEvents.on("edited", ({ message }) => {
+    const bubble = messagesEl.querySelector<HTMLElement>(
+      `.chat-msg[data-msg-id="${message.id}"]`,
+    );
+    if (!bubble) return;
+    const textEl = bubble.querySelector<HTMLElement>(".msg-text");
+    if (textEl) textEl.textContent = message.body ?? "";
+    if (!bubble.querySelector(".edited-mark")) {
+      const mark = document.createElement("span");
+      mark.className = "edited-mark";
+      mark.textContent = "изм.";
+      bubble.querySelector(".chat-msg-time")?.prepend(mark);
+    }
   });
 
   chatEvents.on("ws-error", (message) => {

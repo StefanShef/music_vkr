@@ -1,6 +1,8 @@
+//frontend\src\pages\playlist\index.ts
 import { showView } from "../../app/router";
 import { playlistApi } from "../../entities/playlist/api";
 import { userApi } from "../../entities/user/api";
+import { confirmDialog } from "../../shared/ui/dialog";
 import type {
   FriendEntry,
   PlaylistMember,
@@ -226,6 +228,7 @@ function buildRightCheckbox(
   return el;
 }
 
+
 function renderMembers(playlistId: number, members: PlaylistMember[]): void {
   membersList.innerHTML = "";
   if (members.length === 0) {
@@ -260,9 +263,14 @@ function renderMembers(playlistId: number, members: PlaylistMember[]): void {
     del.className = "playlist-del";
     del.innerHTML = ICON_CLOSE;
     del.title = "Убрать участника";
-    del.addEventListener("click", async () => {
-      await playlistApi.removeMember(playlistId, m.userId).catch(() => {});
-      void loadMembers(playlistId);
+    del.addEventListener("click", () => {
+      void confirmDialog(`Убрать ${m.name} из участников плейлиста?`).then(
+        async (confirmed) => {
+          if (!confirmed) return;
+          await playlistApi.removeMember(playlistId, m.userId).catch(() => {});
+          void loadMembers(playlistId);
+        },
+      );
     });
     row.append(name, rights, del);
     membersList.appendChild(row);
