@@ -1,3 +1,4 @@
+// frontend/src/pages/room/index.ts
 import { showView } from "../../app/router";
 import { roomApi } from "../../entities/room/api";
 import { formatGameTime } from "../../shared/lib/format";
@@ -42,6 +43,9 @@ export async function openRoom(id: number): Promise<void> {
   leaderboardTitle.classList.add("hidden");
   myResultEl.innerHTML = "";
   myResultTitle.classList.add("hidden");
+  // Сам контейнер тоже прячем: у него есть фон/скругления в CSS, и пустой
+  // он рисуется как пустая плашка (например, у пользователя без результатов).
+  myResultEl.classList.add("hidden");
   roomStatus.classList.remove("hidden");
   roomStatus.textContent = "Загружаю комнату…";
   try {
@@ -65,6 +69,7 @@ export async function openRoom(id: number): Promise<void> {
     // Поэтапный разбор моего лучшего прохождения (время на каждую песню).
     if (room.myResult?.details && room.myResult.details.length > 0) {
       myResultTitle.classList.remove("hidden");
+      myResultEl.classList.remove("hidden");
       renderSongResults(myResultEl, room.myResult.details);
     }
     playRoomBtn.onclick = () => navBus.emit("game:start", room);

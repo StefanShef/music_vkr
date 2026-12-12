@@ -1,4 +1,4 @@
-//frontend\src\pages\profile\index.ts
+// frontend/src/pages/profile/index.ts
 import { showView } from "../../app/router";
 import { userApi } from "../../entities/user/api";
 import { renderProfileData } from "../../entities/user/ui/profile-data";
@@ -46,6 +46,28 @@ const friendsList = document.getElementById("friends-list") as HTMLElement;
 const requestsTitle = document.getElementById("requests-title") as HTMLElement;
 const requestsList = document.getElementById("requests-list") as HTMLElement;
 
+/** Таймер автоскрытия плашки под формой добавления друга. */
+let friendMsgTimer: number | null = null;
+
+/**
+ * Показать плашку под формой (успех/ошибка) и спрятать через 10 секунд.
+ * При повторном вызове сбрасывает предыдущий таймер — плашка из прошлой
+ * сессии (до перелогина) не остаётся висеть.
+ */
+function showFriendMsg(text: string, ok: boolean): void {
+  if (friendMsgTimer != null) {
+    window.clearTimeout(friendMsgTimer);
+    friendMsgTimer = null;
+  }
+  friendAddError.textContent = text;
+  friendAddError.classList.toggle("friend-ok", ok);
+  friendAddError.classList.remove("hidden");
+  friendMsgTimer = window.setTimeout(() => {
+    friendAddError.classList.add("hidden");
+    friendMsgTimer = null;
+  }, 10000);
+}
+
 function renderFriends(friends: FriendEntry[]): void {
   friendsList.innerHTML = "";
   if (friends.length === 0) {
@@ -87,6 +109,15 @@ export async function openProfile(): Promise<void> {
   friendsList.innerHTML = "";
   requestsList.innerHTML = "";
   requestsTitle.classList.add("hidden");
+  // Плашка «Заявка отправлена» живёт в DOM между сессиями (SPA не
+  // перезагружает страницу при смене аккаунта) — очищаем её, чтобы
+  // сообщение прошлого пользователя не висело в чужом профиле.
+  if (friendMsgTimer != null) {
+    window.clearTimeout(friendMsgTimer);
+    friendMsgTimer = null;
+  }
+  friendAddError.classList.add("hidden");
+  friendAddError.textContent = "";
   try {
     const data = await userApi.getProfile();
     profileStatus.classList.add("hidden");
@@ -143,26 +174,20 @@ export async function openProfile(): Promise<void> {
 async function addFriendByCode(): Promise<void> {
   const code = friendCodeInput.value.trim();
   if (!code) return;
-  friendAddError.classList.add("hidden");
   friendAddError.classList.remove("friend-ok");
   friendAddBtn.disabled = true;
   try {
     const data = await userApi.sendFriendRequest(code);
     if (data.status === "sent") {
       friendCodeInput.value = "";
-      friendAddError.textContent = "Заявка отправлена";
-      friendAddError.classList.add("friend-ok");
-      friendAddError.classList.remove("hidden");
+      showFriendMsg("Заявка отправлена", true);
     } else if (data.status === "accepted") {
       friendCodeInput.value = "";
-      friendAddError.textContent = `Вы теперь друзья с ${data.friend?.name}!`;
-      friendAddError.classList.add("friend-ok");
-      friendAddError.classList.remove("hidden");
+      showFriendMsg(`Вы теперь друзья с ${data.friend?.name}!`, true);
       void openProfile();
     }
   } catch (err) {
-    friendAddError.textContent = err instanceof Error ? err.message : String(err);
-    friendAddError.classList.remove("hidden");
+    showFriendMsg(err instanceof Error ? err.message : String(err), false);
   } finally {
     friendAddBtn.disabled = false;
   }
