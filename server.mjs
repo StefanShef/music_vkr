@@ -44,6 +44,13 @@ const CACHE_TTL_MS = 60 * 60 * 1000; // 1 час
 const app = express();
 app.use(express.json());
 app.use(cookieParser());
+// API не кэшируем в браузере: иначе после смены аккаунта
+// (logout/login без перезагрузки SPA) GET-запросы отдаются из кэша
+// прошлой сессии до первой перезагрузки страницы.
+app.use("/api", (req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
 // Фронтенд собирается Vite из frontend/ в public/dist (см. Dockerfile).
 app.use(express.static("public/dist"));
 app.use("/media", express.static(MEDIA_DIR));

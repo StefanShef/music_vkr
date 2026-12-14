@@ -1,4 +1,4 @@
-//frontend\src\pages\rooms\index.ts
+// frontend/src/pages/rooms/index.ts
 import { showView } from "../../app/router";
 import { playlistApi } from "../../entities/playlist/api";
 import { roomApi } from "../../entities/room/api";
@@ -84,7 +84,7 @@ function renderRoomRows(
       </div>
       <div class="room-card-wave"></div>
       <div class="room-card-title"></div>
-      <div class="room-card-meta">${room.playlistName} · ${formatTracksCount(room.trackCount)}</div>
+      <div class="room-card-meta">${room.playlistName || "Плейлист"} · ${formatTracksCount(room.trackCount)}</div>
       <button class="room-card-play">Играть</button>`;
     card.querySelector(".room-card-title")!.textContent = room.name;
     const ownerEl = card.querySelector(".room-card-owner");
