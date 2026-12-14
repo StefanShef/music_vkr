@@ -4,6 +4,7 @@ import { roomApi } from "../../entities/room/api";
 import { formatGameTime } from "../../shared/lib/format";
 import { navBus } from "../../shared/lib/nav";
 import { renderSongResults } from "../../shared/ui/song-results";
+import { openRooms } from "../rooms/index";
 
 /** Страница комнаты: мета, таблица лидеров, мой разбор и кнопка «Играть». */
 
@@ -79,5 +80,7 @@ export async function openRoom(id: number): Promise<void> {
 }
 
 export function initRoomPage(): void {
-  roomBackBtn.addEventListener("click", () => showView("rooms-view"));
+  // Не просто showView: список комнат должен перезагрузиться, иначе
+  // созданная/изменённая комната не появится до перезагрузки страницы.
+  roomBackBtn.addEventListener("click", () => void openRooms());
 }

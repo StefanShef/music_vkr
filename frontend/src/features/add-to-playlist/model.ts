@@ -1,6 +1,7 @@
 // frontend/src/features/add-to-playlist/model.ts
 import { playlistApi } from "../../entities/playlist/api";
 import type { Track } from "../../shared/api/types";
+import { navBus } from "../../shared/lib/nav";
 import { promptDialog } from "../../shared/ui/dialog";
 
 /**
@@ -31,6 +32,9 @@ export function initPlaylistMenu(deps: PlaylistMenuDeps): {
     try {
       await playlistApi.addTrack(playlistId, track);
       deps.onDone(`Добавлено в «${name}»`);
+      // Страница плейлистов подписана на это событие и перезагрузит
+      // список, если открыта — счётчик треков обновится без перезахода.
+      navBus.emit("playlists:changed", undefined);
     } catch {
       deps.onDone("Не удалось добавить в плейлист");
     }
